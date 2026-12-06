@@ -1,9 +1,12 @@
 # Hand-made scenes, same format as scenes.yaml. Built from what we have
 # confirmed on the H705E (scene type 2 effect data):
 #  - colour_ic 1 maps the colour list one-to-one onto bulbs, from bulb 0;
-#  - in-area move flags 0x11 bounce the pattern, 0x15 wipe it one way,
-#    0x14 scroll it one way in clean steps (0x10 also scrolls, but blends
-#    between steps); move speed is the third byte, higher is faster;
+#  - in-area move flags: 0x10 = can move (govee-ble-local), low bits = order.
+#    Seen: 0x10 scrolls one way and wraps round; 0x02 reverses the direction;
+#    0x04 adds enter/exit (the pattern runs off the end, leaving it dark, then
+#    refills); 0x11 bounces; 0x15 wipes one way. Wrapping is seamless only if
+#    the pattern's period divides the bulb count. Move speed is the third
+#    byte, higher is faster;
 #  - the controller animates over its configured length (the app's Number of
 #    Segments, 4 bulbs each), even if fewer strands are connected.
 # The activation code is Govee's "Swing"; the uploaded data is what plays.
@@ -20,9 +23,9 @@ scenes:
     code: 11312
     type: 2
     param: "AV8AAAABAAH//wEAMgEBADIY/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AEQD3AACAAA=="
-  # 2 red, 2 white repeating; in-area move flags 0x14 (one-way scroll), speed 236.
+  # 3 red, 3 white repeating; in-area move flags 0x10 (one-way wrapping scroll), speed 236.
   - name: "Candy Stripe"
     category: "Custom"
     code: 11312
     type: 2
-    param: "AV8AAAABAAH//wEAMgEBADIY/wAA/wAA/////////wAA/wAA/////////wAA/wAA/////////wAA/wAA/////////wAA/wAA/////////wAA/wAA////////FADsAACAAA=="
+    param: "AV8AAAABAAH//wCAFBQBAAAY/wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA////////////EADsAACAAA=="
