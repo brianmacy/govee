@@ -1,23 +1,14 @@
-# Hand-made scenes, same format as scenes.yaml. Built from what we have
-# confirmed on the H705E (scene type 2 effect data):
-#  - colour_ic 1 maps the colour list one-to-one onto bulbs, from bulb 0;
-#  - in-area move flags: 0x10 = can move (govee-ble-local), low bits = order.
-#    Seen: 0x10 scrolls one way and wraps round; 0x02 reverses the direction;
-#    0x04 adds enter/exit (the pattern runs off the end, leaving it dark, then
-#    refills); 0x11 bounces; 0x15 wipes one way. Wrapping is seamless only if
-#    the pattern's period divides the bulb count. Move speed is the third
-#    byte, higher is faster;
-#  - the controller animates over its configured length (the app's Number of
-#    Segments, 4 bulbs each), even if fewer strands are connected.
-# The activation code is Govee's "Swing"; the uploaded data is what plays.
+# Hand-made scenes, same format as scenes.yaml (examples for 24 bulbs).
+# The format, what each byte does and how to write new ones: docs/scenes.md.
+# Build new entries with make_scene.py rather than by hand.
 scenes:
-  # Experiment: static, 1 bulb per colour, 24 colours: bulbs 12-13 red, rest green.
+  # Static: all green, bulbs 11-12 (the strand joint) red.
   - name: "Middle Red"
     category: "Custom"
     code: 11312
     type: 2
     param: "AV8AAAABAAH//wEAMgEBADIYAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8A/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAAAAAAAAA=="
-  # Experiment: pong over the controller's full 72-bulb length (one red pair total).
+  # A red pair bouncing on green (move flags 0x11, speed 247).
   - name: "Pong"
     category: "Custom"
     code: 11312

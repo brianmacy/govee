@@ -52,9 +52,9 @@ the H705E a scene's effect data must be uploaded (`a3` frames) before the
 one of the app's speed presets (`scenes` lists how many each has).
 
 Your own scenes go in `custom_scenes.yaml` (same format, found before the
-catalogue). What we've confirmed about the effect data is noted at the top of
-that file: with 1 bulb per colour the colour list maps onto single bulbs, and
-movement flags 0x11 bounce the pattern. Movement spans the controller's
+catalogue); it ships Pong, Candy Stripe and Middle Red as examples. Build new
+ones with `make_scene.py`; [docs/scenes.md](docs/scenes.md) documents the effect
+data byte by byte. Movement spans the controller's
 configured length, not just the connected strands: set "Number of Segments"
 in the Govee app (device settings) to match what's installed, then `segments:`
 and `strands:` in the config. `state` shows the configured bulb count.
