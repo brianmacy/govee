@@ -3,3 +3,4 @@
 /config.yaml
 # Govee scene library; generate with fetch_scenes.py.
 /scenes.yaml
+__pycache__/
