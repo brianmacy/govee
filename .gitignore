@@ -1,0 +1,5 @@
+/target
+# Your own settings (copy config.example.yaml).
+/config.yaml
+# Govee scene library; generate with fetch_scenes.py.
+/scenes.yaml

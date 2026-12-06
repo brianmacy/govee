@@ -1,0 +1,18 @@
+[package]
+name = "govee-sun"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+aes = "0.9.4"
+anyhow = "1.0.105"
+base64 = "0.23.1"
+btleplug = "0.13.5"
+chrono = "0.4.45"
+futures = "0.3.34"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_yaml_ng = "0.10.0"
+sunrise = "3.0.0"
+tokio = { version = "1.54.1", features = ["rt", "time", "macros"] }
+uuid = "1.29.3"

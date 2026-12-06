@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.github.govee-sun</string>
+  <key>CFBundleName</key><string>govee-sun</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Turns Govee lights on and off over the LAN.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Reads Govee light state over Bluetooth.</string>
+</dict>
+</plist>

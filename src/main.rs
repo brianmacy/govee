@@ -1,0 +1,181 @@
+use std::net::UdpSocket;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use chrono::{DateTime, Local, Utc};
+use govee_sun::{BleConfig, Config, Scheduler, ble, is_night, log, night_window, set_power};
+use tokio::runtime::Runtime;
+
+const USAGE: &str = "usage: govee-sun <config.yaml> [run|status|state|on|off|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes]";
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(path) = args.first() else {
+        bail!(USAGE);
+    };
+    let cfg = Config::load(&PathBuf::from(path))?;
+    let sock = UdpSocket::bind("0.0.0.0:0").context("binding UDP socket")?;
+    match args.get(1).map(String::as_str).unwrap_or("run") {
+        "run" => run(&cfg, &sock),
+        "status" => status(&cfg),
+        "state" => {
+            let b = cfg
+                .ble
+                .as_ref()
+                .ok_or_else(|| anyhow!("no ble section in config"))?;
+            println!("{}", read_state(&runtime()?, b)?);
+            Ok(())
+        }
+        "color" => {
+            let b = cfg
+                .ble
+                .as_ref()
+                .ok_or_else(|| anyhow!("no ble section in config"))?;
+            let [_, _, target, r, g, bl] = args.as_slice() else {
+                bail!(USAGE);
+            };
+            let rgb = [r.parse()?, g.parse()?, bl.parse()?];
+            let mask = b.segment_mask(target)?;
+            runtime()?.block_on(ble::set_segment_color(
+                &b.name,
+                Duration::from_secs(b.scan_secs),
+                mask,
+                rgb,
+            ))?;
+            println!("set {target} to {rgb:?}");
+            Ok(())
+        }
+        "scene" => {
+            let b = cfg
+                .ble
+                .as_ref()
+                .ok_or_else(|| anyhow!("no ble section in config"))?;
+            let (target, speed) = match args.as_slice() {
+                [_, _, t] => (t, None),
+                [_, _, t, s] => (
+                    t,
+                    Some(s.parse::<usize>().context("speed must be a number")?),
+                ),
+                _ => bail!(USAGE),
+            };
+            let scene = b.scene(target)?;
+            if speed.is_some() && scene.speed_levels() == 0 {
+                bail!("scene {:?} has no speed setting", scene.name);
+            }
+            let upload = scene.upload(speed)?;
+            runtime()?.block_on(ble::set_scene(
+                &b.name,
+                Duration::from_secs(b.scan_secs),
+                scene.code,
+                upload.as_ref().map(|(d, c)| (d.as_slice(), *c)),
+            ))?;
+            println!("scene {} ({})", scene.name, scene.code);
+            Ok(())
+        }
+        "scenes" => {
+            let b = cfg
+                .ble
+                .as_ref()
+                .ok_or_else(|| anyhow!("no ble section in config"))?;
+            for s in &b.scenes {
+                let speeds = match s.speed_levels() {
+                    0 => String::new(),
+                    n => format!("  (speed 0-{})", n - 1),
+                };
+                println!("{:>6}  {:<12} {}{speeds}", s.code, s.category, s.name);
+            }
+            Ok(())
+        }
+        "on" => set_power(&sock, &cfg, true),
+        "off" => set_power(&sock, &cfg, false),
+        _ => bail!(USAGE),
+    }
+}
+
+fn runtime() -> Result<Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("starting async runtime")
+}
+
+fn read_state(rt: &Runtime, b: &BleConfig) -> Result<ble::LightState> {
+    rt.block_on(ble::read_state(
+        &b.name,
+        Duration::from_secs(b.scan_secs),
+        b.segments,
+    ))
+}
+
+fn status(cfg: &Config) -> Result<()> {
+    let today = Local::now().date_naive();
+    let (on, off) = night_window(cfg, today)?;
+    println!(
+        "tonight: on {}  off {}",
+        on.with_timezone(&Local).format("%a %H:%M %Z"),
+        off.with_timezone(&Local).format("%a %H:%M %Z")
+    );
+    println!(
+        "lights should be on now: {}",
+        is_night(cfg, Utc::now(), today)?
+    );
+    Ok(())
+}
+
+/// Polls light state over Bluetooth and logs whenever it changes.
+struct StateMonitor<'a> {
+    cfg: &'a BleConfig,
+    rt: Runtime,
+    next: DateTime<Utc>,
+    last: Option<String>,
+}
+
+impl StateMonitor<'_> {
+    fn tick(&mut self, now: DateTime<Utc>) {
+        if now < self.next {
+            return;
+        }
+        self.next = now + chrono::Duration::minutes(self.cfg.poll_minutes);
+        let line = match read_state(&self.rt, self.cfg) {
+            Ok(s) => format!("state: {s}"),
+            Err(e) => format!("state read failed: {e:#}"),
+        };
+        if self.last.as_ref() != Some(&line) {
+            log(&line);
+            self.last = Some(line);
+        }
+    }
+}
+
+fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
+    log(&format!("starting; devices {:?}", cfg.devices));
+    let mut sched = Scheduler::default();
+    let mut monitor = match &cfg.ble {
+        Some(b) if b.poll_minutes > 0 => Some(StateMonitor {
+            cfg: b,
+            rt: runtime()?,
+            next: Utc::now(),
+            last: None,
+        }),
+        _ => None,
+    };
+    loop {
+        let now = Utc::now();
+        let night = is_night(cfg, now, Local::now().date_naive())?;
+        if let Some(on) = sched.step(night, now, cfg.reassert_minutes) {
+            match set_power(sock, cfg, on) {
+                Ok(()) => log(if on { "sent on" } else { "sent off" }),
+                // Network may be down (e.g. right after wake); retry next tick.
+                Err(e) => {
+                    log(&format!("send failed: {e:#}"));
+                    sched.retry();
+                }
+            }
+        }
+        if let Some(m) = monitor.as_mut() {
+            m.tick(now);
+        }
+        std::thread::sleep(Duration::from_secs(cfg.check_interval_secs));
+    }
+}

@@ -1,0 +1,19 @@
+# Excerpt of the H705E scene library (fetch_scenes.py) used by the tests.
+scenes:
+  - name: "Christmas"
+    category: "Festival"
+    code: 11271
+    type: 2
+    param: "AykAAhQFAgH/GQAAAAAC+jIG/zgA/38AAP8AAAAAAP///wAAFADvAAAAACMAAhQFAAH/GQHmMjIB9DIE8QAdAP8AAP//////FgDyEgDdACAAAAABAgH/cAPbFBQA9xQD/wAAAAAAAP8AEQCAAAAAAA=="
+    speed: [{"moveIn": [239, 249, 252], "page": 0, "defaultIndex": 1}, {"page": 1, "moveIn": [242, 249, 252], "moveAll": [221, 234, 247], "defaultIndex": 1}]
+  - name: "Christmas Tree"
+    category: "Festival"
+    code: 11272
+    type: 2
+    param: "AyYAAAAEAgGZSwOAFBQDABQFAMgeAP8A//8AAP8AAMgeAACAAACAACMAAgUDAgH/ZQPRFBQB6hQE/z9CB4H//38A/wAAAACAAACAASMAAgYDAgH/ZQPRFBQB6hQE/wAA/10H////iwD/AACAAACAAQ=="
+  - name: "Candy Cane"
+    category: "Festival"
+    code: 12368
+    type: 2
+    param: "AikAAwcAAAH//wCAFBQC/BQG/wAAAAAA////AAAAAP8AAAAAAACAAACAACkAAwMCAAH//wCAFBQB/BQG/wAA/////wAA/////wAA////FAD8AACAAA=="
+    speed: [{"color": [244, 252, 255], "defaultIndex": 1, "page": 0, "bright": [{"brightPage": "0", "brightValue": [128, 128, 252]}]}, {"color": [252, 252, 239], "page": 1, "defaultIndex": 1, "moveIn": [247, 252, 252]}]

@@ -1,0 +1,20 @@
+# Hand-made scenes, same format as scenes.yaml. Built from what we have
+# confirmed on the H705E (scene type 2 effect data):
+#  - colour_ic 1 maps the colour list one-to-one onto bulbs, from bulb 0;
+#  - in-area move flags 0x11 bounce the pattern, 0x15 wipe it one way;
+#  - the controller animates over its configured length (the app's Number of
+#    Segments, 4 bulbs each), even if fewer strands are connected.
+# The activation code is Govee's "Swing"; the uploaded data is what plays.
+scenes:
+  # Experiment: static, 1 bulb per colour, 24 colours: bulbs 12-13 red, rest green.
+  - name: "Middle Red"
+    category: "Custom"
+    code: 11312
+    type: 2
+    param: "AV8AAAABAAH//wEAMgEBADIYAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8A/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAAAAAAAAA=="
+  # Experiment: pong over the controller's full 72-bulb length (one red pair total).
+  - name: "Pong"
+    category: "Custom"
+    code: 11312
+    type: 2
+    param: "AV8AAAABAAH//wEAMgEBADIY/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AEQD3AACAAA=="
