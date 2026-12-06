@@ -82,6 +82,55 @@ fn scheduler_retries_failed_send() {
 }
 
 #[test]
+fn sunset_scene_due_only_at_sunset() {
+    let t0 = utc("2026-12-06T17:00:00Z");
+    let m = |n| t0 + Duration::minutes(n);
+    let mut s = Scheduler::default();
+    s.step(true, t0, 10); // restart at night: leave the current scene alone
+    assert!(!s.scene_due());
+    s.step(false, m(1), 10);
+    s.step(true, m(2), 10); // sunset
+    assert!(s.scene_due());
+    s.step(true, m(3), 10); // still due until played (e.g. Bluetooth busy)
+    assert!(s.scene_due());
+    s.scene_played();
+    s.step(true, m(20), 10); // reassert doesn't replay it
+    assert!(!s.scene_due());
+    s.step(false, m(30), 10);
+    s.step(true, m(40), 10); // next sunset
+    s.step(false, m(50), 10); // unplayed by sunrise: dropped
+    assert!(!s.scene_due());
+}
+
+#[test]
+fn sunset_scene_must_exist() {
+    let c = cfg();
+    assert_eq!(
+        c.ble.as_ref().unwrap().sunset_scene.as_deref(),
+        Some("Pong")
+    );
+    let dir = std::env::temp_dir().join(format!("govee-sun-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let text = std::fs::read_to_string(base.join("config.yaml"))
+        .unwrap()
+        .replace("sunset_scene: Pong", "sunset_scene: Nope")
+        .replace(
+            "scenes_file: scenes.yaml",
+            &format!("scenes_file: {}", base.join("scenes.yaml").display()),
+        )
+        .replace(
+            "../../custom_scenes.yaml",
+            &base.join("../../custom_scenes.yaml").display().to_string(),
+        );
+    let path = dir.join("config.yaml");
+    std::fs::write(&path, text).unwrap();
+    let err = Config::load(&path).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(format!("{err:#}").contains("sunset_scene"), "{err:#}");
+}
+
+#[test]
 fn set_power_sends_lan_api_json() {
     let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
     rx.set_read_timeout(Some(StdDuration::from_secs(2)))

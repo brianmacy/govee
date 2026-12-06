@@ -55,6 +55,8 @@ pub struct BleConfig {
     pub scenes_file: Option<std::path::PathBuf>,
     /// YAML file of your own scenes, same format; these take precedence by name.
     pub custom_scenes_file: Option<std::path::PathBuf>,
+    /// Scene (name or code) to play each night after the sunset "on".
+    pub sunset_scene: Option<String>,
     /// Scenes loaded from `scenes_file`.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
@@ -189,6 +191,9 @@ impl Config {
                     .scenes;
                 b.scenes.extend(scenes);
             }
+            if let Some(name) = &b.sunset_scene {
+                b.scene(name).context("sunset_scene")?;
+            }
         }
         cfg.coords()?;
         if cfg.devices.is_empty() {
@@ -260,6 +265,7 @@ pub fn set_power(sock: &UdpSocket, cfg: &Config, on: bool) -> Result<()> {
 pub struct Scheduler {
     last_state: Option<bool>,
     last_sent: Option<DateTime<Utc>>,
+    scene_due: bool,
 }
 
 impl Scheduler {
@@ -277,6 +283,13 @@ impl Scheduler {
                         .is_none_or(|t| now - t >= Duration::minutes(reassert_minutes))
             }
         };
+        // The sunset scene is due when day turns to night (not on restarts or
+        // reasserts) and stays due until played or sunrise.
+        if !night {
+            self.scene_due = false;
+        } else if self.last_state == Some(false) {
+            self.scene_due = true;
+        }
         self.last_state = Some(night);
         if send {
             self.last_sent = Some(now);
@@ -289,6 +302,16 @@ impl Scheduler {
     /// Call when the send `step` asked for failed, so the next step retries it.
     pub fn retry(&mut self) {
         self.last_state = self.last_state.map(|s| !s);
+    }
+
+    /// Whether tonight's sunset scene still needs playing.
+    pub fn scene_due(&self) -> bool {
+        self.scene_due
+    }
+
+    /// Call once the sunset scene has been played.
+    pub fn scene_played(&mut self) {
+        self.scene_due = false;
     }
 }
 

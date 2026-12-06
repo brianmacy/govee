@@ -88,6 +88,9 @@ Notes:
 - If the scheduler starts during the day it leaves the lights alone; it only
   turns them off at sunrise.
 - Give each controller a DHCP reservation; the config uses fixed IPs.
+- `ble: sunset_scene:` plays a scene (name or code) once each night after the
+  sunset "on", retrying while Bluetooth is busy. Restarts and reasserts don't
+  replay it, so a scene you pick by hand stays until the next sunset.
 - With `reassert_minutes` > 0, switching the lights off at night is undone at
   the next reassert. Set it to 0 to disable.
 

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
-use govee_sun::{BleConfig, Config, Scheduler, ble, is_night, log, night_window, set_power};
+use govee_sun::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
 use tokio::runtime::Runtime;
 
 const USAGE: &str = "usage: govee-sun <config.yaml> [run|status|state|on|off|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes]";
@@ -60,16 +60,7 @@ fn main() -> Result<()> {
                 _ => bail!(USAGE),
             };
             let scene = b.scene(target)?;
-            if speed.is_some() && scene.speed_levels() == 0 {
-                bail!("scene {:?} has no speed setting", scene.name);
-            }
-            let upload = scene.upload(speed)?;
-            runtime()?.block_on(ble::set_scene(
-                &b.name,
-                Duration::from_secs(b.scan_secs),
-                scene.code,
-                upload.as_ref().map(|(d, c)| (d.as_slice(), *c)),
-            ))?;
+            play_scene(&runtime()?, b, scene, speed)?;
             println!("scene {} ({})", scene.name, scene.code);
             Ok(())
         }
@@ -108,6 +99,19 @@ fn read_state(rt: &Runtime, b: &BleConfig) -> Result<ble::LightState> {
     ))
 }
 
+fn play_scene(rt: &Runtime, b: &BleConfig, scene: &Scene, speed: Option<usize>) -> Result<()> {
+    if speed.is_some() && scene.speed_levels() == 0 {
+        bail!("scene {:?} has no speed setting", scene.name);
+    }
+    let upload = scene.upload(speed)?;
+    rt.block_on(ble::set_scene(
+        &b.name,
+        Duration::from_secs(b.scan_secs),
+        scene.code,
+        upload.as_ref().map(|(d, c)| (d.as_slice(), *c)),
+    ))
+}
+
 fn status(cfg: &Config) -> Result<()> {
     let today = Local::now().date_naive();
     let (on, off) = night_window(cfg, today)?;
@@ -126,7 +130,7 @@ fn status(cfg: &Config) -> Result<()> {
 /// Polls light state over Bluetooth and logs whenever it changes.
 struct StateMonitor<'a> {
     cfg: &'a BleConfig,
-    rt: Runtime,
+    rt: &'a Runtime,
     next: DateTime<Utc>,
     last: Option<String>,
 }
@@ -137,7 +141,7 @@ impl StateMonitor<'_> {
             return;
         }
         self.next = now + chrono::Duration::minutes(self.cfg.poll_minutes);
-        let line = match read_state(&self.rt, self.cfg) {
+        let line = match read_state(self.rt, self.cfg) {
             Ok(s) => format!("state: {s}"),
             Err(e) => format!("state read failed: {e:#}"),
         };
@@ -151,10 +155,11 @@ impl StateMonitor<'_> {
 fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
     log(&format!("starting; devices {:?}", cfg.devices));
     let mut sched = Scheduler::default();
+    let rt = runtime()?;
     let mut monitor = match &cfg.ble {
         Some(b) if b.poll_minutes > 0 => Some(StateMonitor {
             cfg: b,
-            rt: runtime()?,
+            rt: &rt,
             next: Utc::now(),
             last: None,
         }),
@@ -171,6 +176,21 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
                     log(&format!("send failed: {e:#}"));
                     sched.retry();
                 }
+            }
+        }
+        if let Some(b) = &cfg.ble
+            && let Some(name) = &b.sunset_scene
+            && night
+            && sched.scene_due()
+        {
+            let scene = b.scene(name)?;
+            match play_scene(&rt, b, scene, None) {
+                Ok(()) => {
+                    log(&format!("played sunset scene {}", scene.name));
+                    sched.scene_played();
+                }
+                // Bluetooth may be busy (e.g. the phone app); retry next tick.
+                Err(e) => log(&format!("sunset scene failed: {e:#}")),
             }
         }
         if let Some(m) = monitor.as_mut() {

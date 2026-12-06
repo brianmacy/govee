@@ -40,3 +40,6 @@ ble:
   scenes_file: scenes.yaml
   # Your own scenes (hand-edited), same format; checked before scenes_file.
   custom_scenes_file: custom_scenes.yaml
+  # Scene (name or code) to play each night after the sunset "on". Remove to
+  # keep whatever was last playing.
+  sunset_scene: Pong
