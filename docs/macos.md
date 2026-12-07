@@ -22,7 +22,7 @@ has two parts:
 To test from an agent's shell, run it as a one-off launchd job:
 
 ```sh
-launchctl submit -l govee-once -o /tmp/out.txt -e /tmp/out.txt -- "$PWD/target/release/govee-sun" "$PWD/config.yaml" state
+launchctl submit -l govee-once -o /tmp/out.txt -e /tmp/out.txt -- "$PWD/target/release/govee-ctl" "$PWD/config.yaml" state
 sleep 25; launchctl remove govee-once; cat /tmp/out.txt
 ```
 
@@ -32,7 +32,7 @@ macOS ties the Bluetooth permission to the code signature. An ad-hoc signature
 changes with every build, so every rebuild prompts again. `build.sh` re-signs
 the release binary with a stable identity (`$GOVEE_SIGN_IDENTITY`, or the
 first code-signing identity in your keychain), with identifier
-`com.github.govee-sun`. Then you approve once. With no identity it warns and
+`com.github.govee-ctl`. Then you approve once. With no identity it warns and
 leaves the ad-hoc signature.
 
 Every other binary built on the SDK, such as `cargo run --example ...` or your
@@ -56,6 +56,6 @@ state instead. See [lan.md](lan.md).
 ## launchd
 
 `install-launchd.sh` builds, signs, writes
-`~/Library/LaunchAgents/com.github.govee-sun.plist` (RunAtLoad, KeepAlive,
-log at `~/Library/Logs/govee-sun.log`) and (re)loads it. The daemon reads its
+`~/Library/LaunchAgents/com.github.govee-ctl.plist` (RunAtLoad, KeepAlive,
+log at `~/Library/Logs/govee-ctl.log`) and (re)loads it. The daemon reads its
 config at start, so re-run the script after changing the config or code.

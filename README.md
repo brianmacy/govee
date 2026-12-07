@@ -4,11 +4,12 @@ Control Govee RGBIC lights locally, with no cloud, over the LAN API and
 Govee's encrypted Bluetooth protocol. Built on and tested with an H705E
 permanent outdoor light kit.
 
-- **A Rust SDK** (`govee_sun` crate): LAN commands, Bluetooth state and control,
+- **A Rust SDK** (`govee_ctl` crate): LAN commands, Bluetooth state and control,
   per-segment colours, Govee's scenes, and your own per-bulb effects with
   movement. See [docs/sdk.md](docs/sdk.md).
-- **`govee-sun`**, a daemon and CLI that turns the lights on at sunset and off
-  at sunrise, plays a scene at sunset, and logs state changes.
+- **`govee-ctl`**, a CLI and daemon: power, brightness, colours, scenes and
+  effects from the command line; as a daemon, on at sunset and off at sunrise
+  (each a setting), a scene at sunset, and a log of state changes.
 - **Documentation** of everything we had to dig out: [docs/](docs/README.md)
   covers the LAN API, the Bluetooth protocol and encryption, the scene effect
   format byte by byte, and the macOS permission details.
@@ -31,16 +32,16 @@ connected length. Match `segments:` and `strands:` in the config to it.
 ## Commands
 
 ```sh
-govee-sun config.yaml status                 # tonight's on/off times
-govee-sun config.yaml on                     # or off (LAN)
-govee-sun config.yaml run                    # scheduler loop (what launchd runs)
-govee-sun config.yaml state                  # power, brightness, mode, bulb count, segment colours (Bluetooth)
-govee-sun config.yaml bright 60              # brightness (Bluetooth)
-govee-sun config.yaml color 1 255 200 0      # strand 1 (from `strands`) yellow; or "all" or a segment range "3-5"
-govee-sun config.yaml scenes                 # list scenes (yours first) with their speed presets
-govee-sun config.yaml scene "Candy Stripe"   # play one by name or code; `scene <name> <level>` picks a speed
-govee-sun config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236   # try an effect, no file edit
-govee-sun make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move scroll  # print a raw scene entry
+govee-ctl config.yaml status                 # schedule settings and tonight's on/off times
+govee-ctl config.yaml on                     # or off (LAN)
+govee-ctl config.yaml run                    # scheduler loop (what launchd runs)
+govee-ctl config.yaml state                  # power, brightness, mode, bulb count, segment colours (Bluetooth)
+govee-ctl config.yaml bright 60              # brightness (Bluetooth)
+govee-ctl config.yaml color 1 255 200 0      # strand 1 (from `strands`) yellow; or "all" or a segment range "3-5"
+govee-ctl config.yaml scenes                 # list scenes (yours first) with their speed presets
+govee-ctl config.yaml scene "Candy Stripe"   # play one by name or code; `scene <name> <level>` picks a speed
+govee-ctl config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236   # try an effect, no file edit
+govee-ctl make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move scroll  # print a raw scene entry
 ```
 
 Bluetooth commands must run from Terminal or launchd, not from another app's
@@ -61,23 +62,25 @@ movement flags do what.
 
 - **Sunset and sunrise:** it turns the lights on at sunset and off at sunrise,
   from the latitude and longitude in the config, shifted by
-  `on_offset_minutes` / `off_offset_minutes`.
+  `on_offset_minutes` / `off_offset_minutes`. Each is a setting:
+  `on_at_sunset: false` or `off_at_sunrise: false` turns that one off (both
+  default to true). With both off, `run` only logs state.
 - **Starting during the day:** it leaves the lights alone, and only turns them
   off at sunrise.
 - **Reassert:** with `reassert_minutes` > 0 it re-sends "on" that often during
   the night, so lights switched off by an app timer or a power blip come back.
   Set it to 0 to disable.
 - **Sunset scene:** `ble: sunset_scene:` plays a scene once each night after the
-  sunset "on". If Bluetooth is busy it retries. Restarts and reasserts don't
+  sunset "on" (so only with `on_at_sunset` on). If Bluetooth is busy it retries. Restarts and reasserts don't
   replay it, so a scene you pick by hand stays until the next sunset.
 - **State log:** with a `ble:` section it reads state over Bluetooth every
-  `poll_minutes` and logs each change to `~/Library/Logs/govee-sun.log`.
+  `poll_minutes` and logs each change to `~/Library/Logs/govee-ctl.log`.
 - **Commands only:** it never needs incoming traffic, so it works with the macOS
   firewall blocking incoming connections.
 - **Config changes:** re-run `install-launchd.sh` after changing the config or
   code.
-- **Uninstall:** run `launchctl bootout gui/$(id -u)/com.github.govee-sun`, then
-  delete `~/Library/LaunchAgents/com.github.govee-sun.plist`.
+- **Uninstall:** run `launchctl bootout gui/$(id -u)/com.github.govee-ctl`, then
+  delete `~/Library/LaunchAgents/com.github.govee-ctl.plist`.
 
 ## govee.py
 

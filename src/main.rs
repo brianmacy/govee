@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
-use govee_sun::effect::{self, EffectSpec};
-use govee_sun::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
+use govee_ctl::effect::{self, EffectSpec};
+use govee_ctl::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
 use tokio::runtime::Runtime;
 
-const USAGE: &str = "usage: govee-sun <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>]
-       govee-sun make-scene <name> --bulbs <n> <effect>
+const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>]
+       govee-ctl make-scene <name> --bulbs <n> <effect>
 effect: --pattern <RRGGBB[*n],..> [--set <i>=<RRGGBB>].. [--move <name|flags>] [--speed <0-255>]
         move names: static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse";
 
@@ -175,23 +175,28 @@ fn make_scene(args: &[String]) -> Result<()> {
         bail!(USAGE);
     };
     let (spec, bulbs) = effect_args(rest)?;
-    let bulbs = bulbs.ok_or_else(|| anyhow!("--bulbs is required (govee-sun state shows it)"))?;
+    let bulbs = bulbs.ok_or_else(|| anyhow!("--bulbs is required (govee-ctl state shows it)"))?;
     print!("{}", Scene::custom(name, &spec.build(bulbs)?)?.to_yaml());
     Ok(())
+}
+
+/// Which automatic switches are enabled, for status and the log.
+fn schedule_summary(cfg: &Config) -> &'static str {
+    match (cfg.on_at_sunset, cfg.off_at_sunrise) {
+        (true, true) => "on at sunset, off at sunrise",
+        (true, false) => "on at sunset only",
+        (false, true) => "off at sunrise only",
+        (false, false) => "no automatic on/off",
+    }
 }
 
 fn status(cfg: &Config) -> Result<()> {
     let today = Local::now().date_naive();
     let (on, off) = night_window(cfg, today)?;
-    println!(
-        "tonight: on {}  off {}",
-        on.with_timezone(&Local).format("%a %H:%M %Z"),
-        off.with_timezone(&Local).format("%a %H:%M %Z")
-    );
-    println!(
-        "lights should be on now: {}",
-        is_night(cfg, Utc::now(), today)?
-    );
+    let fmt = |t: DateTime<Utc>| t.with_timezone(&Local).format("%a %H:%M %Z").to_string();
+    println!("schedule: {}", schedule_summary(cfg));
+    println!("tonight: on {}  off {} (with offsets)", fmt(on), fmt(off));
+    println!("night now: {}", is_night(cfg, Utc::now(), today)?);
     Ok(())
 }
 
@@ -221,8 +226,12 @@ impl StateMonitor<'_> {
 }
 
 fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
-    log(&format!("starting; devices {:?}", cfg.devices));
-    let mut sched = Scheduler::default();
+    log(&format!(
+        "starting; devices {:?}; {}",
+        cfg.devices,
+        schedule_summary(cfg)
+    ));
+    let mut sched = Scheduler::new(cfg.on_at_sunset, cfg.off_at_sunrise);
     let rt = runtime()?;
     let mut monitor = match &cfg.ble {
         Some(b) if b.poll_minutes > 0 => Some(StateMonitor {

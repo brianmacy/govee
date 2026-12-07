@@ -1,12 +1,12 @@
 # Using the Rust SDK
 
-The crate (`govee_sun`) is a library as well as the `govee-sun` daemon. Run
+The crate (`govee_ctl`) is a library as well as the `govee-ctl` daemon. Run
 `cargo doc --open` for the API reference. The protocols behind it are described
 in [lan.md](lan.md), [ble.md](ble.md) and [scenes.md](scenes.md).
 
 ```toml
 [dependencies]
-govee-sun = { git = "https://github.com/brianmacy/govee" }
+govee-ctl = { git = "https://github.com/brianmacy/govee" }
 tokio = { version = "1", features = ["rt", "macros"] }
 ```
 
@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["rt", "macros"] }
 
 ```rust
 use std::net::UdpSocket;
-use govee_sun::lan;
+use govee_ctl::lan;
 
 let sock = UdpSocket::bind("0.0.0.0:0")?;
 let light = "192.168.1.50:4003".parse()?;
@@ -41,7 +41,7 @@ for the Govee app.
 
 ```rust
 use std::time::Duration;
-use govee_sun::ble::Controller;
+use govee_ctl::ble::Controller;
 
 let lights = Controller::new("Govee_H705E", Duration::from_secs(30));
 let state = lights.state(6).await?;          // 6 segments = 24 bulbs
@@ -57,7 +57,7 @@ reply matching are handled for you.
 ## Effects (per-bulb patterns and movement)
 
 ```rust
-use govee_sun::effect::{Effect, Layer, movement, repeat};
+use govee_ctl::effect::{Effect, Layer, movement, repeat};
 
 const RED: [u8; 3] = [255, 0, 0];
 const WHITE: [u8; 3] = [255, 255, 255];
@@ -70,11 +70,11 @@ lights.play_effect(&effect).await?;
 `effect::EffectSpec` is the same description as the readable scene entries: a
 pattern string, overrides, a movement name and a speed. Use `EffectSpec::build(bulbs)`
 to get an `Effect`. To change schemes without rebuilding, keep them in a scene file
-and load it with `scene::load_scenes` plus `Scene::resolve(bulbs)`, as govee-sun does.
+and load it with `scene::load_scenes` plus `Scene::resolve(bulbs)`, as govee-ctl does.
 `examples/candy_stripe.rs` is a complete program. `Effect::decode` reads
 any type-2 scene's effect data. `examples/dump_scenes.rs` prints every layer of a
 scene file. To save an effect for the `scene` command, use
-`Scene::custom(name, &effect)?.to_yaml()` (or `govee-sun make-scene`) and add
+`Scene::custom(name, &effect)?.to_yaml()` (or `govee-ctl make-scene`) and add
 the result to `custom_scenes.yaml`.
 
 ## Platform notes

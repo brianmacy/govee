@@ -2,7 +2,7 @@
 # for the config's bulb count, or raw base64 `param` like scenes.yaml (these
 # raw examples are for 24 bulbs).
 # The format, what each byte does and how to write new ones: docs/scenes.md.
-# Try an effect without saving it: govee-sun config.yaml play --pattern ... --move ...
+# Try an effect without saving it: govee-ctl config.yaml play --pattern ... --move ...
 scenes:
   # Static: all green, bulbs 11-12 (the strand joint) red.
   - name: "Middle Red"

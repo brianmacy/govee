@@ -96,7 +96,7 @@ while a scene plays.
 ## Scenes: upload, then activate
 
 On the H705E, activating a scene code alone shows nothing new. The app first
-uploads the scene's effect data, then activates it, and govee-sun does the
+uploads the scene's effect data, then activates it, and govee-ctl does the
 same. The device plays whatever was uploaded, whatever code you activate,
 which is how custom effects run (see [scenes.md](scenes.md)).
 

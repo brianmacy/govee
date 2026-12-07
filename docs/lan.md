@@ -17,7 +17,7 @@ work from behind any firewall. **Replies are incoming UDP to port 4002.**
 macOS's firewall setting "Block all incoming connections" drops them, and so
 does any firewall without an exception. Then `scan` and `devStatus` time out
 even though commands work. Use Bluetooth ([ble.md](ble.md)) to read state in
-that case, as govee-sun does.
+that case, as govee-ctl does.
 
 Give each device a DHCP reservation, because the LAN API has no names.
 

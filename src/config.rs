@@ -1,4 +1,4 @@
-//! govee-sun's YAML configuration.
+//! govee-ctl's YAML configuration.
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,12 @@ pub struct Config {
     /// LAN API command port.
     #[serde(default = "default_port")]
     pub port: u16,
+    /// Turn the lights on at sunset (plus `on_offset_minutes`).
+    #[serde(default = "default_true")]
+    pub on_at_sunset: bool,
+    /// Turn the lights off at sunrise (plus `off_offset_minutes`).
+    #[serde(default = "default_true")]
+    pub off_at_sunrise: bool,
     /// Minutes after sunset to turn on (negative = before sunset).
     #[serde(default)]
     pub on_offset_minutes: i64,
@@ -60,7 +66,8 @@ pub struct BleConfig {
     pub scenes_file: Option<PathBuf>,
     /// YAML file of your own scenes, same format; these take precedence by name.
     pub custom_scenes_file: Option<PathBuf>,
-    /// Scene (name or code) to play each night after the sunset "on".
+    /// Scene (name or code) to play each night after the sunset "on"
+    /// (only when `on_at_sunset` is true).
     pub sunset_scene: Option<String>,
     /// Scenes loaded from `scenes_file`.
     #[serde(skip)]
@@ -116,6 +123,10 @@ fn range_mask(first: usize, last: usize, count: usize) -> Result<u64> {
         ));
     }
     Ok((first..=last).fold(0, |m, i| m | 1 << i))
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_poll_minutes() -> i64 {

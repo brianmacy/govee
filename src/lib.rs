@@ -5,7 +5,7 @@
 //!   per-segment colour, scenes and uploaded effects, via [`ble::Controller`].
 //! - [`effect`]: build and decode RGBIC effect data (per-bulb colours, movement).
 //! - [`scene`]: scene files (Govee's library and your own).
-//! - [`config`] and [`schedule`]: the govee-sun daemon's config and sunset/sunrise logic.
+//! - [`config`] and [`schedule`]: the govee-ctl daemon's config and sunset/sunrise logic.
 //!
 //! Protocol documentation lives in `docs/` in the repository.
 #![warn(missing_docs)]

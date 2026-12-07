@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch a Govee model's built-in scene library and write it as YAML for govee-sun.
+"""Fetch a Govee model's built-in scene library and write it as YAML for govee-ctl.
 
 Usage: fetch_scenes.py <SKU> <out.yaml>     e.g. fetch_scenes.py H705E scenes.yaml
 

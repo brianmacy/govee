@@ -1,5 +1,5 @@
 # Test fixture: config.example.yaml with a trimmed scene file.
-# govee-sun configuration
+# govee-ctl configuration
 # Location used for sunset/sunrise (decimal degrees; west is negative).
 latitude: 38.90
 longitude: -77.04
@@ -11,6 +11,11 @@ devices:
 
 # Govee LAN API command port.
 port: 4003
+
+# Automatic on/off for `run`. Set either to false to skip it (e.g. keep only
+# the sunrise "off" and switch the lights on yourself).
+on_at_sunset: true
+off_at_sunrise: true
 
 # On at sunset + on_offset_minutes; off at sunrise + off_offset_minutes.
 # Negative values mean before the event.
@@ -41,6 +46,6 @@ ble:
   scenes_file: scenes.yaml
   # Your own scenes (hand-edited), same format; checked before scenes_file.
   custom_scenes_file: ../../custom_scenes.yaml
-  # Scene (name or code) to play each night after the sunset "on". Remove to
-  # keep whatever was last playing.
+  # Scene (name or code) to play each night after the sunset "on" (needs
+  # on_at_sunset). Remove to keep whatever was last playing.
   sunset_scene: Pong

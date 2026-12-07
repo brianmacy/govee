@@ -9,7 +9,7 @@ value *does* was worked out on an H705E with 2 strands (24 bulbs) and is marked
 
 ## How a scene plays
 
-1. govee-sun uploads the scene's effect data over Bluetooth in `a3` frames.
+1. govee-ctl uploads the scene's effect data over Bluetooth in `a3` frames.
 2. It then activates the scene with `33 05 04 <code LE>`.
 
 The H705E plays the uploaded data, whatever the code is (confirmed). Custom
@@ -21,11 +21,11 @@ Try an effect straight away. It's sized to the config's bulb count
 (`segments:` × 4):
 
 ```sh
-govee-sun config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236
+govee-ctl config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236
 ```
 
 To keep it, add a readable entry to `custom_scenes.yaml`. Scene files are read
-each time govee-sun runs, so a new scheme never needs a rebuild or a new
+each time govee-ctl runs, so a new scheme never needs a rebuild or a new
 binary:
 
 ```yaml
@@ -37,14 +37,14 @@ binary:
       speed: 236                     # 0-255, higher is faster (default 236)
 ```
 
-Then run `govee-sun config.yaml scene "Candy Stripe"`, or set it as
+Then run `govee-ctl config.yaml scene "Candy Stripe"`, or set it as
 `sunset_scene:`. `code` (default 11312) and `type` (default 2) can be left out.
 The entry is built for the configured bulb count when it loads, so it still fits
 after you add strands, as long as the pattern's period divides the new count.
-`govee-sun config.yaml state` shows what's playing and the configured bulb
+`govee-ctl config.yaml state` shows what's playing and the configured bulb
 count.
 
-For a raw entry instead (base64 `param`), `govee-sun make-scene <name> --bulbs N`
+For a raw entry instead (base64 `param`), `govee-ctl make-scene <name> --bulbs N`
 takes the same options and prints one.
 
 The command-line options match the YAML fields: `--pattern`, `--set I=RRGGBB`
@@ -96,7 +96,7 @@ are within the record:
 | … | in_area_move | `flags p_c p_d` | movement of the pattern (below) |
 | … | area_move | `00 00 80 00` | flags, p_c, p_d, p_e; we leave this off |
 
-The record length byte must match the record. govee-sun reports an upload
+The record length byte must match the record. govee-ctl reports an upload
 error if the controller's ack status is non-zero.
 
 ### in_area_move flags

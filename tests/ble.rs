@@ -1,4 +1,4 @@
-use govee_sun::ble::{Frame, PSK, checksum_ok, decrypt, encrypt, frame, parse_state};
+use govee_ctl::ble::{Frame, PSK, checksum_ok, decrypt, encrypt, frame, parse_state};
 
 fn hex(s: &str) -> Frame {
     let v: Vec<u8> = (0..s.len())
@@ -77,7 +77,7 @@ fn parse_captured_h705e_replies() {
 
 #[test]
 fn segment_color_frame_matches_reference() {
-    use govee_sun::ble::segment_color_frame;
+    use govee_ctl::ble::segment_color_frame;
     // From govee-ble-local's build.segment_rgb(..., "h60a6", 18).
     assert_eq!(
         segment_color_frame(0x1ff, [255, 255, 0]),
@@ -99,7 +99,7 @@ fn segment_color_frame_matches_reference() {
 
 #[test]
 fn parse_captured_segment_pages() {
-    use govee_sun::ble::{Segment, parse_segments};
+    use govee_ctl::ble::{Segment, parse_segments};
     let pages = [
         hex("aaa50164ffffff64ffffff64ffffff64ffffff0e"),
         hex("aaa50264ffffff64ffffff64ffffff64ffffff0d"),
@@ -120,7 +120,7 @@ fn parse_captured_segment_pages() {
     );
     s.segments = segs;
     (s.bulbs, s.sections) =
-        govee_sun::ble::parse_bulb_count(&hex("aa400048120000000000000000000000000000b0"));
+        govee_ctl::ble::parse_bulb_count(&hex("aa400048120000000000000000000000000000b0"));
     assert_eq!(
         s.to_string(),
         "on brightness 100% scene 11271; 72 bulbs in 18 sections; segments 0-17 #ffffff@100"
@@ -129,7 +129,7 @@ fn parse_captured_segment_pages() {
 
 #[test]
 fn scene_frame_matches_reference() {
-    use govee_sun::ble::scene_frame;
+    use govee_ctl::ble::scene_frame;
     // From govee-ble-local's build.scene_activate.
     assert_eq!(
         scene_frame(11271),
@@ -144,7 +144,7 @@ fn scene_frame_matches_reference() {
 #[test]
 fn scene_upload_frames_match_reference() {
     use base64::Engine;
-    use govee_sun::ble::scene_upload_frames;
+    use govee_ctl::ble::scene_upload_frames;
     // "Star" (H705E): effect data and the a3 frames govee-ble-local builds for it.
     let data = base64::engine::general_purpose::STANDARD
         .decode("AhoAAhQPAgH/AACWMjIA3DIB/8cUAAAAAAAAABoAAhQKAgH/AAPWFBQA3DIB/8cUAAAAAAAAAA==")
@@ -163,7 +163,7 @@ fn scene_upload_frames_match_reference() {
 
 #[test]
 fn power_and_brightness_frames_match_reference() {
-    use govee_sun::ble::{brightness_frame, power_frame};
+    use govee_ctl::ble::{brightness_frame, power_frame};
     // govee-ble-local's build.switch(True/False) and build.brightness(50).
     assert_eq!(
         power_frame(true),
@@ -183,7 +183,7 @@ fn power_and_brightness_frames_match_reference() {
 
 #[test]
 fn state_queries_cover_segment_pages() {
-    let q = govee_sun::ble::state_queries(6);
+    let q = govee_ctl::ble::state_queries(6);
     let heads: Vec<_> = q.iter().map(|f| f[..3].to_vec()).collect();
     assert_eq!(
         heads,

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Build govee-sun and run it at login as a launchd user agent.
+# Build govee-ctl and run it at login as a launchd user agent.
 # Usage: ./install-launchd.sh [config.yaml]
 set -eu
 cd "$(dirname "$0")"
 DIR=$(pwd)
 CONFIG=$(cd "$(dirname "${1:-config.yaml}")" && pwd)/$(basename "${1:-config.yaml}")
-LABEL=com.github.govee-sun
+LABEL=com.github.govee-ctl
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/govee-sun.log"
+LOG="$HOME/Library/Logs/govee-ctl.log"
 
 ./build.sh
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
@@ -19,7 +19,7 @@ cat > "$PLIST" <<EOF
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$DIR/target/release/govee-sun</string>
+    <string>$DIR/target/release/govee-ctl</string>
     <string>$CONFIG</string>
     <string>run</string>
   </array>

@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use base64::Engine;
-use govee_sun::effect::{Effect, Layer, movement, repeat};
-use govee_sun::scene::{Scene, load_scenes};
+use govee_ctl::effect::{Effect, Layer, movement, repeat};
+use govee_ctl::scene::{Scene, load_scenes};
 
 fn scenes(file: &str) -> Vec<Scene> {
     load_scenes(&Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap()
@@ -98,7 +98,7 @@ fn decode_rejects_bad_lengths() {
 #[test]
 fn readable_effect_scene_builds_for_config_bulbs() {
     // tests/data/config.yaml: 6 segments = 24 bulbs, loading custom_scenes.yaml.
-    let cfg = govee_sun::Config::load(
+    let cfg = govee_ctl::Config::load(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml"),
     )
     .unwrap();
@@ -119,7 +119,7 @@ fn readable_effect_scene_builds_for_config_bulbs() {
 
 #[test]
 fn effect_spec_yaml_forms() {
-    use govee_sun::effect::EffectSpec;
+    use govee_ctl::effect::EffectSpec;
     let spec: EffectSpec = serde_yaml_ng::from_str(
         "pattern: 00ff00\nset: {11: ff0000, 12: ff0000}\nmove: 0x11\nspeed: 247\n",
     )

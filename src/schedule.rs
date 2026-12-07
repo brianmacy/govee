@@ -50,14 +50,26 @@ pub fn set_power(sock: &UdpSocket, cfg: &Config, on: bool) -> Result<()> {
 }
 
 /// Decides when to send commands; kept free of I/O so it can be tested.
-#[derive(Default)]
 pub struct Scheduler {
+    on_at_sunset: bool,
+    off_at_sunrise: bool,
     last_state: Option<bool>,
     last_sent: Option<DateTime<Utc>>,
     scene_due: bool,
 }
 
 impl Scheduler {
+    /// A scheduler that sends "on" at sunset and/or "off" at sunrise.
+    pub fn new(on_at_sunset: bool, off_at_sunrise: bool) -> Self {
+        Self {
+            on_at_sunset,
+            off_at_sunrise,
+            last_state: None,
+            last_sent: None,
+            scene_due: false,
+        }
+    }
+
     /// Returns the power state to send now, if any.
     pub fn step(&mut self, night: bool, now: DateTime<Utc>, reassert_minutes: i64) -> Option<bool> {
         let send = match self.last_state {
@@ -72,11 +84,19 @@ impl Scheduler {
                         .is_none_or(|t| now - t >= Duration::minutes(reassert_minutes))
             }
         };
+        // Only the enabled direction is ever sent.
+        let send = send
+            && if night {
+                self.on_at_sunset
+            } else {
+                self.off_at_sunrise
+            };
         // The sunset scene is due when day turns to night (not on restarts or
-        // reasserts) and stays due until played or sunrise.
+        // reasserts) and stays due until played or sunrise. It would light the
+        // strand, so it follows on_at_sunset.
         if !night {
             self.scene_due = false;
-        } else if self.last_state == Some(false) {
+        } else if self.last_state == Some(false) && self.on_at_sunset {
             self.scene_due = true;
         }
         self.last_state = Some(night);

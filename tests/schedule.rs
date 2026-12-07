@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use govee_sun::{Config, Scheduler, is_night, night_window, set_power};
+use govee_ctl::{Config, Scheduler, is_night, night_window, set_power};
 
 fn cfg() -> Config {
     Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml")).unwrap()
@@ -57,7 +57,7 @@ fn offsets_shift_window() {
 fn scheduler_transitions_and_reasserts() {
     let t0 = utc("2026-12-06T17:00:00Z");
     let m = |n| t0 + Duration::minutes(n);
-    let mut s = Scheduler::default();
+    let mut s = Scheduler::new(true, true);
     assert_eq!(s.step(false, t0, 10), None); // daytime start: leave lights alone
     assert_eq!(s.step(true, m(1), 10), Some(true)); // sunset
     assert_eq!(s.step(true, m(5), 10), None);
@@ -65,7 +65,7 @@ fn scheduler_transitions_and_reasserts() {
     assert_eq!(s.step(false, m(12), 10), Some(false)); // sunrise
     assert_eq!(s.step(false, m(30), 10), None); // never reassert off
 
-    let mut s = Scheduler::default();
+    let mut s = Scheduler::new(true, true);
     assert_eq!(s.step(true, t0, 0), Some(true)); // nighttime start turns on
     assert_eq!(s.step(true, m(60), 0), None); // reassert disabled
 }
@@ -73,7 +73,7 @@ fn scheduler_transitions_and_reasserts() {
 #[test]
 fn scheduler_retries_failed_send() {
     let t0 = utc("2026-12-06T17:00:00Z");
-    let mut s = Scheduler::default();
+    let mut s = Scheduler::new(true, true);
     s.step(true, t0, 0);
     assert_eq!(s.step(false, t0, 0), Some(false));
     s.retry();
@@ -85,7 +85,7 @@ fn scheduler_retries_failed_send() {
 fn sunset_scene_due_only_at_sunset() {
     let t0 = utc("2026-12-06T17:00:00Z");
     let m = |n| t0 + Duration::minutes(n);
-    let mut s = Scheduler::default();
+    let mut s = Scheduler::new(true, true);
     s.step(true, t0, 10); // restart at night: leave the current scene alone
     assert!(!s.scene_due());
     s.step(false, m(1), 10);
@@ -109,7 +109,7 @@ fn sunset_scene_must_exist() {
         c.ble.as_ref().unwrap().sunset_scene.as_deref(),
         Some("Pong")
     );
-    let dir = std::env::temp_dir().join(format!("govee-sun-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("govee-ctl-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let text = std::fs::read_to_string(base.join("config.yaml"))
@@ -191,7 +191,7 @@ fn scene_speed_presets_set_effect_fields() {
     use base64::Engine;
     let c = cfg();
     let b = c.ble.as_ref().unwrap();
-    let raw = |s: &govee_sun::Scene| {
+    let raw = |s: &govee_ctl::Scene| {
         base64::engine::general_purpose::STANDARD
             .decode(&s.param)
             .unwrap()
@@ -248,4 +248,41 @@ fn custom_scenes_load_before_catalogue() {
         .collect();
     assert_eq!(red, vec![11, 12]);
     assert!(b.scene("Christmas").is_ok()); // catalogue still loaded
+}
+
+#[test]
+fn scheduler_honours_disabled_directions() {
+    let t0 = utc("2026-12-06T17:00:00Z");
+    let m = |n| t0 + Duration::minutes(n);
+
+    // Off at sunrise only: never sends "on", and no sunset scene.
+    let mut s = Scheduler::new(false, true);
+    assert_eq!(s.step(false, t0, 10), None);
+    assert_eq!(s.step(true, m(1), 10), None); // sunset
+    assert!(!s.scene_due());
+    assert_eq!(s.step(true, m(20), 10), None); // no reassert either
+    assert_eq!(s.step(false, m(30), 10), Some(false)); // sunrise
+
+    // On at sunset only: never sends "off".
+    let mut s = Scheduler::new(true, false);
+    assert_eq!(s.step(false, t0, 10), None);
+    assert_eq!(s.step(true, m(1), 10), Some(true));
+    assert!(s.scene_due());
+    assert_eq!(s.step(false, m(30), 10), None); // sunrise
+    assert_eq!(s.step(true, m(40), 10), Some(true)); // next sunset
+
+    // Neither: nothing is ever sent.
+    let mut s = Scheduler::new(false, false);
+    for (n, night) in [(0, false), (1, true), (20, true), (30, false)] {
+        assert_eq!(s.step(night, m(n), 10), None);
+    }
+}
+
+#[test]
+fn on_off_settings_default_to_true() {
+    let c = cfg();
+    assert!(c.on_at_sunset && c.off_at_sunrise);
+    let c: Config =
+        serde_yaml_ng::from_str("latitude: 1\nlongitude: 2\ndevices: [10.0.0.1]\n").unwrap();
+    assert!(c.on_at_sunset && c.off_at_sunrise);
 }
