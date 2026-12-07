@@ -1,6 +1,6 @@
 # Hand-made scenes, same format as scenes.yaml (examples for 24 bulbs).
 # The format, what each byte does and how to write new ones: docs/scenes.md.
-# Build new entries with make_scene.py rather than by hand.
+# Build new entries with `govee-sun make-scene` or the SDK, not by hand.
 scenes:
   # Static: all green, bulbs 11-12 (the strand joint) red.
   - name: "Middle Red"

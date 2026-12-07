@@ -7,13 +7,17 @@ use chrono::{DateTime, Local, Utc};
 use govee_sun::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
 use tokio::runtime::Runtime;
 
-const USAGE: &str = "usage: govee-sun <config.yaml> [run|status|state|on|off|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes]";
+const USAGE: &str = "usage: govee-sun <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes]
+       govee-sun make-scene <name> --bulbs <n> --pattern <RRGGBB[*n],..> [--set <i>=<RRGGBB>].. [--move <flags>] [--speed <0-255>]";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(path) = args.first() else {
         bail!(USAGE);
     };
+    if path == "make-scene" {
+        return make_scene(&args[1..]);
+    }
     let cfg = Config::load(&PathBuf::from(path))?;
     let sock = UdpSocket::bind("0.0.0.0:0").context("binding UDP socket")?;
     match args.get(1).map(String::as_str).unwrap_or("run") {
@@ -27,6 +31,19 @@ fn main() -> Result<()> {
             println!("{}", read_state(&runtime()?, b)?);
             Ok(())
         }
+        "bright" => {
+            let [_, _, pct] = args.as_slice() else {
+                bail!(USAGE);
+            };
+            let pct = pct.parse().context("brightness must be 1-100")?;
+            let b = cfg
+                .ble
+                .as_ref()
+                .ok_or_else(|| anyhow!("no ble section in config"))?;
+            runtime()?.block_on(controller(b).set_brightness(pct))?;
+            println!("brightness {pct}%");
+            Ok(())
+        }
         "color" => {
             let b = cfg
                 .ble
@@ -37,12 +54,7 @@ fn main() -> Result<()> {
             };
             let rgb = [r.parse()?, g.parse()?, bl.parse()?];
             let mask = b.segment_mask(target)?;
-            runtime()?.block_on(ble::set_segment_color(
-                &b.name,
-                Duration::from_secs(b.scan_secs),
-                mask,
-                rgb,
-            ))?;
+            runtime()?.block_on(controller(b).set_segment_color(mask, rgb))?;
             println!("set {target} to {rgb:?}");
             Ok(())
         }
@@ -91,12 +103,12 @@ fn runtime() -> Result<Runtime> {
         .context("starting async runtime")
 }
 
+fn controller(b: &BleConfig) -> ble::Controller {
+    ble::Controller::new(&b.name, Duration::from_secs(b.scan_secs))
+}
+
 fn read_state(rt: &Runtime, b: &BleConfig) -> Result<ble::LightState> {
-    rt.block_on(ble::read_state(
-        &b.name,
-        Duration::from_secs(b.scan_secs),
-        b.segments,
-    ))
+    rt.block_on(controller(b).state(b.segments))
 }
 
 fn play_scene(rt: &Runtime, b: &BleConfig, scene: &Scene, speed: Option<usize>) -> Result<()> {
@@ -104,12 +116,71 @@ fn play_scene(rt: &Runtime, b: &BleConfig, scene: &Scene, speed: Option<usize>) 
         bail!("scene {:?} has no speed setting", scene.name);
     }
     let upload = scene.upload(speed)?;
-    rt.block_on(ble::set_scene(
-        &b.name,
-        Duration::from_secs(b.scan_secs),
-        scene.code,
-        upload.as_ref().map(|(d, c)| (d.as_slice(), *c)),
-    ))
+    rt.block_on(
+        controller(b).play_scene(scene.code, upload.as_ref().map(|(d, c)| (d.as_slice(), *c))),
+    )
+}
+
+fn hex_rgb(text: &str) -> Result<[u8; 3]> {
+    let t = text.trim_start_matches('#');
+    let v = u32::from_str_radix(t, 16).ok().filter(|_| t.len() == 6);
+    let v = v.ok_or_else(|| anyhow!("colour {text:?} is not RRGGBB"))?;
+    let [_, r, g, b] = v.to_be_bytes();
+    Ok([r, g, b])
+}
+
+/// Build a per-bulb effect and print it as a custom_scenes.yaml entry.
+fn make_scene(args: &[String]) -> Result<()> {
+    use govee_sun::effect::{Layer, repeat};
+    let Some((name, mut rest)) = args.split_first() else {
+        bail!(USAGE);
+    };
+    let (mut bulbs, mut pattern, mut sets) = (None, Vec::new(), Vec::new());
+    let (mut flags, mut speed) = (0u8, 236u8);
+    while let [flag, value, tail @ ..] = rest {
+        match flag.as_str() {
+            "--bulbs" => bulbs = Some(value.parse::<usize>().context("--bulbs")?),
+            "--pattern" => {
+                for token in value.split(',') {
+                    let (c, n) = token.split_once('*').unwrap_or((token, "1"));
+                    let n: usize = n.parse().with_context(|| format!("count in {token:?}"))?;
+                    pattern.extend(std::iter::repeat_n(hex_rgb(c)?, n));
+                }
+            }
+            "--set" => {
+                let (i, c) = value
+                    .split_once('=')
+                    .ok_or_else(|| anyhow!("--set wants <bulb>=<RRGGBB>"))?;
+                sets.push((i.parse::<usize>().context("--set bulb")?, hex_rgb(c)?));
+            }
+            "--move" => {
+                let v = value.trim_start_matches("0x");
+                flags = u8::from_str_radix(v, 16).context("--move wants hex flags, e.g. 0x10")?;
+            }
+            "--speed" => speed = value.parse().context("--speed wants 0-255")?,
+            _ => bail!("unknown option {flag}\n{USAGE}"),
+        }
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        bail!(USAGE);
+    }
+    let bulbs = bulbs.ok_or_else(|| anyhow!("--bulbs is required (govee-sun state shows it)"))?;
+    let mut colors = repeat(&pattern, bulbs)?;
+    for (i, c) in sets {
+        *colors
+            .get_mut(i)
+            .ok_or_else(|| anyhow!("--set bulb {i} is past {bulbs} bulbs"))? = c;
+    }
+    let mut layer = Layer::per_bulb(colors);
+    if flags != 0 {
+        layer = layer.moving(flags, speed);
+    }
+    let effect = govee_sun::effect::Effect {
+        layers: vec![layer],
+    };
+    print!("{}", Scene::custom(name, &effect)?.to_yaml());
+    Ok(())
 }
 
 fn status(cfg: &Config) -> Result<()> {

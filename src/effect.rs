@@ -1,40 +1,244 @@
-//! RGBIC scene effect data (scene type 2) and the app's speed presets.
+//! RGBIC scene effect data (scene type 2): build, decode, and apply the app's
+//! speed presets. The byte layout and what each value does: `docs/scenes.md`.
 //!
 //! Layout (from govee-ble-local's spec): `[layer count]`, then per layer
 //! `[record length][record]`, where a record is
 //! `style, mode, mode_param(2), bright_algo, n_bright, n_bright x 6 bytes,
 //! color_ic, speed, duration, n_colors, n_colors x rgb, in_area_move(3), area_move(4)`.
 //! Speed presets map onto these fields (inferred from Govee's library data):
-//! `color` -> speed, `moveIn` -> in_area_move[2], `moveAll` -> area_move[2],
+//! `color` -> speed, `moveIn` -> `in_area_move[2]`, `moveAll` -> `area_move[2]`,
 //! `bright` -> byte 3 of the given brightness effect.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+
+/// Govee's "Swing" scene code. Uploaded effect data plays under any type-2
+/// scene's code on the H705E, so custom effects activate with this one.
+pub const CUSTOM_CODE: u16 = 11312;
+
+/// In-area move flags (the first byte of [`Layer::in_area_move`]).
+/// govee-ble-local: bit 4 = can move, low bits = order. Behaviour seen on an H705E.
+pub mod movement {
+    /// No movement.
+    pub const STATIC: u8 = 0x00;
+    /// Scroll the pattern one way, wrapping round continuously.
+    pub const SCROLL: u8 = 0x10;
+    /// Bounce back and forth (with [`SCROLL`]: 0x11).
+    pub const BOUNCE: u8 = 0x01;
+    /// Reverse the direction (with [`SCROLL`]: 0x12).
+    pub const REVERSE: u8 = 0x02;
+    /// Enter/exit: run off the end, leaving the bulbs dark, then refill (0x14).
+    pub const ENTER_EXIT: u8 = 0x04;
+}
+
+/// Brightness effect used by [`Layer::per_bulb`]: Govee's static form
+/// `[max, min, algorithm, params x3]`.
+pub const STATIC_BRIGHTNESS: [u8; 6] = [0xff, 0xff, 0x00, 0x80, 0x14, 0x14];
+
+/// One layer of RGBIC effect data. Field names follow govee-ble-local's spec.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layer {
+    /// Unknown; Govee's scenes use 0x00-0x60.
+    pub style: u8,
+    /// Unknown.
+    pub mode: u8,
+    /// Unknown (big-endian on the wire).
+    pub mode_param: u16,
+    /// Unknown.
+    pub bright_algo: u8,
+    /// Brightness effects, 6 bytes each.
+    pub brightness: Vec<[u8; 6]>,
+    /// How colours map to bulbs: 1 = one colour per bulb, from bulb 0.
+    pub color_ic: u8,
+    /// Colour-change speed.
+    pub speed: u8,
+    /// Unknown timing; 0 and 50 behave the same for a scroll.
+    pub duration: u8,
+    /// The colours, RGB.
+    pub colors: Vec<[u8; 3]>,
+    /// `[flags, p_c, speed]`: see [`movement`]; speed is higher = faster.
+    pub in_area_move: [u8; 3],
+    /// `[flags, p_c, p_d, p_e]`: movement of the whole area; we leave it off.
+    pub area_move: [u8; 4],
+    /// Bytes after `area_move` within the record (kept for round trips).
+    pub extra: Vec<u8>,
+}
+
+impl Layer {
+    /// A layer with one colour per bulb, static, as `make-scene` builds it.
+    /// Give exactly the controller's configured bulb count of colours.
+    pub fn per_bulb(colors: Vec<[u8; 3]>) -> Self {
+        Layer {
+            style: 0,
+            mode: 0,
+            mode_param: 1,
+            bright_algo: 0,
+            brightness: vec![STATIC_BRIGHTNESS],
+            color_ic: 1,
+            speed: 0,
+            duration: 0,
+            colors,
+            in_area_move: [movement::STATIC, 0, 0],
+            area_move: [0, 0, 0x80, 0],
+            extra: Vec::new(),
+        }
+    }
+
+    /// Set in-area movement `flags` (see [`movement`]) at `speed` (higher = faster).
+    pub fn moving(mut self, flags: u8, speed: u8) -> Self {
+        self.in_area_move = [flags, 0, speed];
+        self
+    }
+
+    fn encode_into(&self, out: &mut Vec<u8>) -> Result<()> {
+        if self.brightness.len() > 255 || self.colors.len() > 255 {
+            bail!("too many brightness effects or colours (max 255)");
+        }
+        let mut r = vec![self.style, self.mode];
+        r.extend_from_slice(&self.mode_param.to_be_bytes());
+        r.extend([self.bright_algo, self.brightness.len() as u8]);
+        r.extend(self.brightness.iter().flatten());
+        r.extend([
+            self.color_ic,
+            self.speed,
+            self.duration,
+            self.colors.len() as u8,
+        ]);
+        r.extend(self.colors.iter().flatten());
+        r.extend(self.in_area_move);
+        r.extend(self.area_move);
+        r.extend(&self.extra);
+        let len =
+            u8::try_from(r.len()).map_err(|_| anyhow::anyhow!("layer longer than 255 bytes"))?;
+        out.push(len);
+        out.extend(r);
+        Ok(())
+    }
+
+    fn decode(rec: &[u8]) -> Result<Self> {
+        let byte = |i: usize| -> Result<u8> {
+            rec.get(i)
+                .copied()
+                .ok_or_else(|| anyhow::anyhow!("layer too short"))
+        };
+        let n_bright = byte(5)? as usize;
+        let ic = 6 + 6 * n_bright;
+        let n_colors = byte(ic + 3)? as usize;
+        let mv = ic + 4 + 3 * n_colors;
+        if mv + 7 > rec.len() {
+            bail!("layer too short for its movement fields");
+        }
+        Ok(Layer {
+            style: rec[0],
+            mode: rec[1],
+            mode_param: u16::from_be_bytes([rec[2], rec[3]]),
+            bright_algo: rec[4],
+            brightness: rec[6..ic]
+                .chunks(6)
+                .map(|c| c.try_into().expect("6"))
+                .collect(),
+            color_ic: rec[ic],
+            speed: rec[ic + 1],
+            duration: rec[ic + 2],
+            colors: rec[ic + 4..mv]
+                .chunks(3)
+                .map(|c| c.try_into().expect("3"))
+                .collect(),
+            in_area_move: rec[mv..mv + 3].try_into()?,
+            area_move: rec[mv + 3..mv + 7].try_into()?,
+            extra: rec[mv + 7..].to_vec(),
+        })
+    }
+}
+
+/// RGBIC effect data: one or more layers, drawn together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Effect {
+    /// The layers, bottom first.
+    pub layers: Vec<Layer>,
+}
+
+impl Effect {
+    /// Effect data as uploaded: `[layer count]`, then `[length][record]` per layer.
+    pub fn encode(&self) -> Result<Vec<u8>> {
+        let count =
+            u8::try_from(self.layers.len()).map_err(|_| anyhow::anyhow!("too many layers"))?;
+        let mut out = vec![count];
+        for l in &self.layers {
+            l.encode_into(&mut out)?;
+        }
+        Ok(out)
+    }
+
+    /// Parse effect data (e.g. a decoded scene `param`).
+    pub fn decode(data: &[u8]) -> Result<Self> {
+        let Some(&count) = data.first() else {
+            bail!("empty effect data");
+        };
+        let mut layers = Vec::new();
+        let mut pos = 1;
+        for i in 0..count {
+            let len = *data
+                .get(pos)
+                .ok_or_else(|| anyhow::anyhow!("effect data ends before layer {i}"))?
+                as usize;
+            let rec = data
+                .get(pos + 1..pos + 1 + len)
+                .ok_or_else(|| anyhow::anyhow!("layer {i} truncated"))?;
+            layers.push(Layer::decode(rec).with_context(|| format!("layer {i}"))?);
+            pos += 1 + len;
+        }
+        if pos != data.len() {
+            bail!("{} bytes after the last layer", data.len() - pos);
+        }
+        Ok(Effect { layers })
+    }
+}
+
+/// Repeat `period` to fill `bulbs` colours; errors if it doesn't divide evenly
+/// (a wrapping scroll would show a seam).
+pub fn repeat(period: &[[u8; 3]], bulbs: usize) -> Result<Vec<[u8; 3]>> {
+    if period.is_empty() || !bulbs.is_multiple_of(period.len()) {
+        bail!(
+            "pattern period {} doesn't divide {bulbs} bulbs",
+            period.len()
+        );
+    }
+    Ok(period.iter().copied().cycle().take(bulbs).collect())
+}
 
 /// One layer's ("page") speed presets, as Govee's scene library gives them.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeedPage {
+    /// Layer index.
     pub page: usize,
+    /// Preset the app uses by default.
     #[serde(default)]
     pub default_index: usize,
+    /// Values for the layer's colour speed byte, one per preset.
     pub color: Option<Vec<u8>>,
+    /// Values for in-area move speed (`in_area_move[2]`).
     pub move_in: Option<Vec<u8>>,
+    /// Values for area move speed (`area_move[2]`).
     pub move_all: Option<Vec<u8>>,
+    /// Values for brightness effects' byte 3.
     #[serde(default)]
     pub bright: Vec<BrightPreset>,
 }
 
+/// Speed presets for one brightness effect.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrightPreset {
     /// Index of the brightness effect within the layer (a string in Govee's data).
     pub bright_page: String,
+    /// Values for the effect's byte 3, one per preset.
     pub bright_value: Vec<u8>,
 }
 
 /// Byte offsets of the speed-related fields within one layer's record.
-struct Layer {
+struct Offsets {
     /// Offset of the record's first byte in the whole effect data.
     start: usize,
     n_bright: usize,
@@ -43,7 +247,7 @@ struct Layer {
     move_all: usize,
 }
 
-fn layers(data: &[u8]) -> Result<Vec<Layer>> {
+fn offsets(data: &[u8]) -> Result<Vec<Offsets>> {
     let Some(&count) = data.first() else {
         bail!("empty effect data");
     };
@@ -69,7 +273,7 @@ fn layers(data: &[u8]) -> Result<Vec<Layer>> {
         if move_in + 7 > rec.len() {
             bail!("layer {i} too short for its movement fields");
         }
-        out.push(Layer {
+        out.push(Offsets {
             start,
             n_bright,
             speed: ic + 1,
@@ -84,7 +288,7 @@ fn layers(data: &[u8]) -> Result<Vec<Layer>> {
 /// Apply speed preset `level` (or each page's default) to RGBIC effect data.
 /// Returns the level used for the first page, clamped to the presets available.
 pub fn apply_speed(data: &mut [u8], pages: &[SpeedPage], level: Option<usize>) -> Result<usize> {
-    let layers = layers(data)?;
+    let layers = offsets(data)?;
     let mut used = 0;
     for (n, p) in pages.iter().enumerate() {
         let Some(l) = layers.get(p.page) else {

@@ -18,16 +18,24 @@ scenes reuse Govee's "Swing" code, 11312.
 ## Quick start
 
 ```sh
-./make_scene.py "Candy Stripe" --bulbs 24 --pattern ff0000*3,ffffff*3 --move 0x10 --speed 236
+govee-sun make-scene "Candy Stripe" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move 0x10 --speed 236
 ```
 
-1. Run `make_scene.py` as above, then paste its output into `custom_scenes.yaml`.
+1. Run `make-scene` as above, then paste its output into `custom_scenes.yaml`.
 2. Play the scene with `govee-sun config.yaml scene "Candy Stripe"`.
 3. Check what is actually playing with `govee-sun config.yaml state`. It also shows the controller's
    configured bulb count, which is what `--bulbs` must be.
 
-`make_scene.py` reproduces the shipped Pong and Candy Stripe byte for byte, so
-use it rather than hand-encoding.
+`--pattern` is a comma list of `RRGGBB` colours, each optionally `*N`,
+repeated to fill `--bulbs`. Its period must divide the bulb count.
+`--set I=RRGGBB` overrides single bulbs (0-based), and `--move`/`--speed` set
+the movement. From Rust, build an `effect::Effect` instead; see [sdk.md](sdk.md).
+Both are tested to reproduce the shipped Candy Stripe and Pong byte for byte,
+so use them rather than hand-encoding.
+
+The decoder (`effect::Effect::decode`) gives the same fields as govee-ble-local's
+parser on all 301 layers of the H705E's 113 library scenes. It's a reliable
+way to study Govee's own scenes: `cargo run --example dump_scenes -- scenes.yaml`.
 
 ## The scene entry
 
@@ -108,10 +116,10 @@ brisk bounce (confirmed). Govee's speed presets range over about 220–252.
 
 ## Examples (in custom_scenes.yaml)
 
-| Scene | Builder arguments |
+| Scene | `make-scene` arguments |
 |---|---|
 | Middle Red | `--pattern 00ff00 --set 11=ff0000 --set 12=ff0000` (static) |
-| Pong | `--pattern ff0000*2,00ff00*22 --move 0x11 --speed 247 --bright ffff01003201 --duration 50` |
-| Candy Stripe | `--pattern ff0000*3,ffffff*3 --move 0x10 --speed 236` |
+| Pong | `--pattern 'ff0000*2,00ff00*22' --move 0x11 --speed 247` (the saved copy also has an older animated brightness effect and duration 50; `tests/effect.rs` builds it exactly) |
+| Candy Stripe | `--pattern 'ff0000*3,ffffff*3' --move 0x10 --speed 236` |
 
 All are built with `--bulbs 24`.

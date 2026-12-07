@@ -160,3 +160,40 @@ fn scene_upload_frames_match_reference() {
     // Short data still uses a start frame plus an empty end frame.
     assert_eq!(scene_upload_frames(&[1, 2], 1).unwrap().len(), 2);
 }
+
+#[test]
+fn power_and_brightness_frames_match_reference() {
+    use govee_sun::ble::{brightness_frame, power_frame};
+    // govee-ble-local's build.switch(True/False) and build.brightness(50).
+    assert_eq!(
+        power_frame(true),
+        hex("3301010000000000000000000000000000000033")
+    );
+    assert_eq!(
+        power_frame(false),
+        hex("3301000000000000000000000000000000000032")
+    );
+    assert_eq!(
+        brightness_frame(50).unwrap(),
+        hex("3304320000000000000000000000000000000005")
+    );
+    assert!(brightness_frame(0).is_err());
+    assert!(brightness_frame(101).is_err());
+}
+
+#[test]
+fn state_queries_cover_segment_pages() {
+    let q = govee_sun::ble::state_queries(6);
+    let heads: Vec<_> = q.iter().map(|f| f[..3].to_vec()).collect();
+    assert_eq!(
+        heads,
+        [
+            [0xaa, 0x01, 0],
+            [0xaa, 0x04, 0],
+            [0xaa, 0x05, 1],
+            [0xaa, 0x40, 0],
+            [0xaa, 0xa5, 1],
+            [0xaa, 0xa5, 2],
+        ]
+    );
+}

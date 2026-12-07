@@ -1,10 +1,14 @@
-//! Read Govee light state over Bluetooth LE.
+//! Govee's Bluetooth LE protocol (encrypted, as newer controllers require).
 //!
-//! Newer Govee devices only accept encrypted frames. Protocol facts come from the
-//! MIT-licensed govee-ble-local project: every frame is 20 bytes ending in an XOR
-//! checksum; it is AES-128-ECB on bytes 0..16 and RC4 (fresh keystream each frame)
-//! on bytes 16..20. A two-step `e7` handshake under a fixed pre-shared key returns
-//! the session key used for all later frames.
+//! Every frame is 20 bytes ending in an XOR checksum, encrypted with AES-128-ECB
+//! on bytes 0..16 and RC4 (fresh keystream each frame) on bytes 16..20. A
+//! two-step `e7` handshake under a fixed pre-shared key returns the session key
+//! used for all later frames. Protocol facts come from the MIT-licensed
+//! govee-ble-local project; `docs/ble.md` has the full description.
+//!
+//! [`Controller`] is the high-level API. Each call scans for the device,
+//! connects, runs its frames and disconnects, because the controller accepts
+//! only one Bluetooth connection (the Govee app's included).
 
 use std::time::Duration;
 
@@ -16,7 +20,9 @@ use btleplug::platform::{Manager, Peripheral};
 use futures::{Stream, StreamExt};
 use uuid::Uuid;
 
+/// Every frame is this long.
 pub const FRAME_LEN: usize = 20;
+/// One plaintext or encrypted frame.
 pub type Frame = [u8; FRAME_LEN];
 
 /// Pre-shared key for the handshake, from the Govee Home app.
@@ -33,6 +39,7 @@ pub fn frame(bytes: &[u8]) -> Frame {
     f
 }
 
+/// Whether a decrypted frame's last byte is the XOR of the others.
 pub fn checksum_ok(f: &Frame) -> bool {
     f[..FRAME_LEN - 1].iter().fold(0, |a, b| a ^ b) == f[FRAME_LEN - 1]
 }
@@ -53,6 +60,7 @@ fn rc4(key: &[u8; 16], data: &mut [u8]) {
     }
 }
 
+/// Encrypt a frame: AES-128-ECB on bytes 0..16, RC4 on bytes 16..20.
 pub fn encrypt(f: &Frame, key: &[u8; 16]) -> Frame {
     let mut out = *f;
     let mut block = Array::from(<[u8; 16]>::try_from(&f[..16]).expect("16 bytes"));
@@ -62,6 +70,7 @@ pub fn encrypt(f: &Frame, key: &[u8; 16]) -> Frame {
     out
 }
 
+/// Decrypt a frame (the inverse of [`encrypt`]).
 pub fn decrypt(f: &Frame, key: &[u8; 16]) -> Frame {
     let mut out = *f;
     let mut block = Array::from(<[u8; 16]>::try_from(&f[..16]).expect("16 bytes"));
@@ -72,14 +81,20 @@ pub fn decrypt(f: &Frame, key: &[u8; 16]) -> Frame {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One colour segment (4 bulbs on the H705E).
 pub struct Segment {
+    /// Segment brightness, 0-100.
     pub brightness: u8,
+    /// Colour.
     pub rgb: [u8; 3],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// What [`Controller::state`] reads.
 pub struct LightState {
+    /// Power.
     pub on: bool,
+    /// Brightness, 1-100.
     pub brightness: u8,
     /// Mode byte from the `aa 05` reply (e.g. 0x04 = scene).
     pub mode: u8,
@@ -87,8 +102,10 @@ pub struct LightState {
     pub mode_param: u16,
     /// Stored per-segment colours (shown when not running a scene).
     pub segments: Vec<Segment>,
-    /// Bulb count and section count the controller is configured for (`aa 40`).
+    /// Bulb count the controller is configured for (`aa 40`): the Govee
+    /// app's Number of Segments x 4.
     pub bulbs: u16,
+    /// Section count it is configured for (`aa 40`).
     pub sections: u8,
 }
 
@@ -162,22 +179,31 @@ pub fn parse_segments(pages: &[Frame], count: usize) -> Vec<Segment> {
         .collect()
 }
 
-/// Scan for a device whose BLE name contains `name`, connect, and read its state.
-pub async fn read_state(name: &str, scan_timeout: Duration, segments: usize) -> Result<LightState> {
-    let mut queries = vec![
+/// The queries [`Controller::state`] sends: power, brightness, mode, bulb
+/// count, then one `aa a5` page per 4 segments.
+pub fn state_queries(segments: usize) -> Vec<Frame> {
+    let mut q = vec![
         frame(&[0xaa, 0x01]),
         frame(&[0xaa, 0x04]),
         frame(&[0xaa, 0x05, 0x01]),
         frame(&[0xaa, 0x40]),
     ];
     let pages = segments.div_ceil(SEGMENTS_PER_PAGE);
-    queries.extend((1..=pages).map(|p| frame(&[0xaa, 0xa5, p as u8])));
-    let steps: Vec<Step> = queries.into_iter().map(Step::echoed).collect();
-    let r = exchange(name, scan_timeout, &steps).await?;
-    let mut state = parse_state(&r[0], &r[1], &r[2]);
-    (state.bulbs, state.sections) = parse_bulb_count(&r[3]);
-    state.segments = parse_segments(&r[4..], segments);
-    Ok(state)
+    q.extend((1..=pages).map(|p| frame(&[0xaa, 0xa5, p as u8])));
+    q
+}
+
+/// Frame turning the lights on or off: `33 01 <0|1>`.
+pub fn power_frame(on: bool) -> Frame {
+    frame(&[0x33, 0x01, on.into()])
+}
+
+/// Frame setting brightness: `33 04 <1-100>`.
+pub fn brightness_frame(percent: u8) -> Result<Frame> {
+    if !(1..=100).contains(&percent) {
+        bail!("brightness must be 1-100, got {percent}");
+    }
+    Ok(frame(&[0x33, 0x04, percent]))
 }
 
 /// Frame setting the colour of the segments whose bits are set in `mask`
@@ -227,13 +253,15 @@ pub fn scene_upload_frames(data: &[u8], comm: u8) -> Result<Vec<Frame>> {
 
 /// One frame to send and, if `reply` is set, the header of the reply to wait for.
 pub struct Step {
+    /// Plaintext frame (encrypted when sent).
     pub frame: Frame,
+    /// Header the reply starts with; `None` = send and don't wait.
     pub reply: Option<Vec<u8>>,
 }
 
 impl Step {
     /// A frame the device answers with a frame starting with the same header.
-    fn echoed(frame: Frame) -> Self {
+    pub fn echoed(frame: Frame) -> Self {
         // Segment page replies share `aa a5`; match the page byte too.
         let n = if frame[..2] == [0xaa, 0xa5] { 3 } else { 2 };
         Step {
@@ -243,45 +271,90 @@ impl Step {
     }
 }
 
-/// Upload a scene's effect data (if any; `comm` = scene type) and activate it.
-pub async fn set_scene(
-    name: &str,
+/// A Govee controller, found by (part of) its Bluetooth name.
+#[derive(Debug, Clone)]
+pub struct Controller {
+    name: String,
     scan_timeout: Duration,
-    code: u16,
-    upload: Option<(&[u8], u8)>,
-) -> Result<()> {
-    let mut steps = Vec::new();
-    if let Some((data, comm)) = upload {
-        let frames = scene_upload_frames(data, comm)?;
-        let last = frames.len() - 1;
-        for (i, f) in frames.into_iter().enumerate() {
-            // The device acks the whole upload once, as `a3 <comm> <status>`.
-            let reply = (i == last).then(|| vec![0xa3, comm]);
-            steps.push(Step { frame: f, reply });
-        }
-    }
-    steps.push(Step::echoed(scene_frame(code)));
-    let replies = exchange(name, scan_timeout, &steps).await?;
-    if upload.is_some() && replies[0][2] != 0 {
-        bail!("device rejected scene upload (status {})", replies[0][2]);
-    }
-    Ok(())
 }
 
-/// Set the colour of the segments in `mask`; waits for the device's ack.
-pub async fn set_segment_color(
-    name: &str,
-    scan_timeout: Duration,
-    mask: u64,
-    rgb: [u8; 3],
-) -> Result<()> {
-    exchange(
-        name,
-        scan_timeout,
-        &[Step::echoed(segment_color_frame(mask, rgb))],
-    )
-    .await?;
-    Ok(())
+impl Controller {
+    /// The controller whose advertised name contains `name`
+    /// (e.g. "Govee_H705E_1A2B"), scanning up to `scan_timeout` to find it.
+    pub fn new(name: &str, scan_timeout: Duration) -> Self {
+        Controller {
+            name: name.to_string(),
+            scan_timeout,
+        }
+    }
+
+    /// Read power, brightness, mode, configured bulb count and the first
+    /// `segments` segment colours.
+    pub async fn state(&self, segments: usize) -> Result<LightState> {
+        let steps: Vec<Step> = state_queries(segments)
+            .into_iter()
+            .map(Step::echoed)
+            .collect();
+        let r = self.exchange(&steps).await?;
+        let mut state = parse_state(&r[0], &r[1], &r[2]);
+        (state.bulbs, state.sections) = parse_bulb_count(&r[3]);
+        state.segments = parse_segments(&r[4..], segments);
+        Ok(state)
+    }
+
+    /// Turn the lights on or off.
+    pub async fn set_power(&self, on: bool) -> Result<()> {
+        self.exchange(&[Step::echoed(power_frame(on))]).await?;
+        Ok(())
+    }
+
+    /// Set brightness, 1-100.
+    pub async fn set_brightness(&self, percent: u8) -> Result<()> {
+        self.exchange(&[Step::echoed(brightness_frame(percent)?)])
+            .await?;
+        Ok(())
+    }
+
+    /// Set the colour of the segments whose bits are set in `mask` (bit 0 = segment 0).
+    pub async fn set_segment_color(&self, mask: u64, rgb: [u8; 3]) -> Result<()> {
+        self.exchange(&[Step::echoed(segment_color_frame(mask, rgb))])
+            .await?;
+        Ok(())
+    }
+
+    /// Upload effect data (if given, with its scene type as `comm`) and
+    /// activate scene `code`.
+    pub async fn play_scene(&self, code: u16, upload: Option<(&[u8], u8)>) -> Result<()> {
+        let mut steps = Vec::new();
+        if let Some((data, comm)) = upload {
+            let frames = scene_upload_frames(data, comm)?;
+            let last = frames.len() - 1;
+            for (i, f) in frames.into_iter().enumerate() {
+                // The device acks the whole upload once, as `a3 <comm> <status>`.
+                let reply = (i == last).then(|| vec![0xa3, comm]);
+                steps.push(Step { frame: f, reply });
+            }
+        }
+        steps.push(Step::echoed(scene_frame(code)));
+        let replies = self.exchange(&steps).await?;
+        if upload.is_some() && replies[0][2] != 0 {
+            bail!("device rejected scene upload (status {})", replies[0][2]);
+        }
+        Ok(())
+    }
+
+    /// Upload and play an RGBIC effect under [`effect::CUSTOM_CODE`](crate::effect::CUSTOM_CODE).
+    pub async fn play_effect(&self, effect: &crate::effect::Effect) -> Result<()> {
+        let data = effect.encode()?;
+        self.play_scene(crate::effect::CUSTOM_CODE, Some((&data, 2)))
+            .await
+    }
+
+    /// Connect, handshake, send `steps` and return the replies they wait for.
+    /// For commands this API doesn't wrap.
+    pub async fn exchange(&self, steps: &[Step]) -> Result<Vec<Frame>> {
+        exchange(&self.name, self.scan_timeout, steps).await
+    }
 }
 
 /// Connect, handshake, run the steps and return the replies they waited for.

@@ -1,0 +1,168 @@
+//! govee-sun's YAML configuration.
+
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow};
+use serde::Deserialize;
+use sunrise::Coordinates;
+
+use crate::scene::{Scene, load_scenes};
+
+/// The daemon's config file (see config.example.yaml).
+#[derive(Debug, Deserialize)]
+pub struct Config {
+    /// Latitude for sunset/sunrise, decimal degrees.
+    pub latitude: f64,
+    /// Longitude, decimal degrees (west is negative).
+    pub longitude: f64,
+    /// LAN addresses of the controllers.
+    pub devices: Vec<IpAddr>,
+    /// LAN API command port.
+    #[serde(default = "default_port")]
+    pub port: u16,
+    /// Minutes after sunset to turn on (negative = before sunset).
+    #[serde(default)]
+    pub on_offset_minutes: i64,
+    /// Minutes after sunrise to turn off (negative = before sunrise).
+    #[serde(default)]
+    pub off_offset_minutes: i64,
+    /// Brightness 1-100 sent with every "on"; omit to leave unchanged.
+    pub brightness: Option<u8>,
+    /// How often the daemon checks the schedule.
+    #[serde(default = "default_check_interval")]
+    pub check_interval_secs: u64,
+    /// Re-send "on" this often during the night (0 = only at sunset).
+    #[serde(default)]
+    pub reassert_minutes: i64,
+    /// Optional Bluetooth state monitoring.
+    pub ble: Option<BleConfig>,
+}
+
+/// The config's `ble:` section.
+#[derive(Debug, Deserialize)]
+pub struct BleConfig {
+    /// Substring of the device's Bluetooth name, e.g. "Govee_H705E_1A2B".
+    pub name: String,
+    /// How often the daemon reads and logs state (0 = never).
+    #[serde(default = "default_poll_minutes")]
+    pub poll_minutes: i64,
+    /// How long to scan for the device before giving up.
+    #[serde(default = "default_scan_secs")]
+    pub scan_secs: u64,
+    /// Number of colour segments the controller reports.
+    #[serde(default = "default_segments")]
+    pub segments: usize,
+    /// Segment range of each strand, e.g. ["0-8", "9-17"]; strand 1 is first.
+    #[serde(default)]
+    pub strands: Vec<String>,
+    /// YAML file of built-in scenes (from fetch_scenes.py), relative to the config.
+    pub scenes_file: Option<PathBuf>,
+    /// YAML file of your own scenes, same format; these take precedence by name.
+    pub custom_scenes_file: Option<PathBuf>,
+    /// Scene (name or code) to play each night after the sunset "on".
+    pub sunset_scene: Option<String>,
+    /// Scenes loaded from `scenes_file`.
+    #[serde(skip)]
+    pub scenes: Vec<Scene>,
+}
+
+fn default_segments() -> usize {
+    18
+}
+
+impl BleConfig {
+    /// Scene named `target` (case-insensitive) or with code `target`.
+    pub fn scene(&self, target: &str) -> Result<&Scene> {
+        let code = target.parse::<u16>().ok();
+        self.scenes
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case(target) || Some(s.code) == code)
+            .ok_or_else(|| anyhow!("unknown scene {target:?}; run the scenes command to list them"))
+    }
+
+    /// Segment bitmask for `target`: "all", a strand number from `strands`, or "a-b".
+    pub fn segment_mask(&self, target: &str) -> Result<u64> {
+        if target == "all" {
+            return range_mask(0, self.segments - 1, self.segments);
+        }
+        let spec = match target.parse::<usize>() {
+            Ok(n) if !target.contains('-') => self
+                .strands
+                .get(n.wrapping_sub(1))
+                .ok_or_else(|| anyhow!("no strand {n} in config (have {})", self.strands.len()))?,
+            _ => target,
+        };
+        let (a, b) = spec.split_once('-').unwrap_or((spec, spec));
+        let parse = |x: &str| {
+            x.trim()
+                .parse::<usize>()
+                .with_context(|| format!("bad segment range {spec:?}"))
+        };
+        range_mask(parse(a)?, parse(b)?, self.segments)
+    }
+}
+
+fn range_mask(first: usize, last: usize, count: usize) -> Result<u64> {
+    if first > last || last >= count || count > 56 {
+        return Err(anyhow!(
+            "segments {first}-{last} out of range 0-{}",
+            count - 1
+        ));
+    }
+    Ok((first..=last).fold(0, |m, i| m | 1 << i))
+}
+
+fn default_poll_minutes() -> i64 {
+    5
+}
+
+fn default_scan_secs() -> u64 {
+    30
+}
+
+fn default_port() -> u16 {
+    4003
+}
+
+fn default_check_interval() -> u64 {
+    60
+}
+
+impl Config {
+    /// Load and check a config, with the scene files it names.
+    pub fn load(path: &Path) -> Result<Self> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut cfg: Config = serde_yaml_ng::from_str(&text)
+            .with_context(|| format!("parsing {}", path.display()))?;
+        if let Some(b) = cfg.ble.as_mut() {
+            let dir = path.parent().unwrap_or(Path::new("."));
+            for file in [&b.custom_scenes_file, &b.scenes_file]
+                .into_iter()
+                .flatten()
+            {
+                b.scenes.extend(load_scenes(&dir.join(file))?);
+            }
+            if let Some(name) = &b.sunset_scene {
+                b.scene(name).context("sunset_scene")?;
+            }
+        }
+        cfg.coords()?;
+        if cfg.devices.is_empty() {
+            return Err(anyhow!("config lists no devices"));
+        }
+        if let Some(b) = cfg.brightness
+            && !(1..=100).contains(&b)
+        {
+            return Err(anyhow!("brightness must be 1-100, got {b}"));
+        }
+        Ok(cfg)
+    }
+
+    /// The location as sunrise-crate coordinates.
+    pub fn coords(&self) -> Result<Coordinates> {
+        Coordinates::new(self.latitude, self.longitude)
+            .ok_or_else(|| anyhow!("invalid latitude/longitude"))
+    }
+}
