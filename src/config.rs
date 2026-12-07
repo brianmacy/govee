@@ -72,6 +72,11 @@ fn default_segments() -> usize {
 }
 
 impl BleConfig {
+    /// Bulbs the controller is configured for: `segments` x 4.
+    pub fn bulbs(&self) -> usize {
+        self.segments * crate::ble::BULBS_PER_SEGMENT
+    }
+
     /// Scene named `target` (case-insensitive) or with code `target`.
     pub fn scene(&self, target: &str) -> Result<&Scene> {
         let code = target.parse::<u16>().ok();
@@ -143,6 +148,10 @@ impl Config {
                 .flatten()
             {
                 b.scenes.extend(load_scenes(&dir.join(file))?);
+            }
+            let bulbs = b.bulbs();
+            for s in &mut b.scenes {
+                s.resolve(bulbs)?;
             }
             if let Some(name) = &b.sunset_scene {
                 b.scene(name).context("sunset_scene")?;

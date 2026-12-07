@@ -39,7 +39,8 @@ govee-sun config.yaml bright 60              # brightness (Bluetooth)
 govee-sun config.yaml color 1 255 200 0      # strand 1 (from `strands`) yellow; or "all" or a segment range "3-5"
 govee-sun config.yaml scenes                 # list scenes (yours first) with their speed presets
 govee-sun config.yaml scene "Candy Stripe"   # play one by name or code; `scene <name> <level>` picks a speed
-govee-sun make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move 0x10 --speed 236
+govee-sun config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236   # try an effect, no file edit
+govee-sun make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move scroll  # print a raw scene entry
 ```
 
 Bluetooth commands must run from Terminal or launchd, not from another app's
@@ -51,8 +52,9 @@ strand is 3 segments.
 `scenes.yaml` holds Govee's library for your model. `custom_scenes.yaml` holds
 your own scenes, which are searched first. It ships three examples: **Pong**
 (a red pair bouncing on green), **Candy Stripe** (3 red / 3 white scrolling)
-and **Middle Red** (static). To write more, use `make-scene` or the SDK's
-`effect` module. [docs/scenes.md](docs/scenes.md) explains every byte and which
+and **Middle Red** (static). New schemes need no rebuild. Try one with `play`,
+then save it as a readable entry (`effect:` with pattern, move and speed) in
+`custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which
 movement flags do what.
 
 ## The daemon

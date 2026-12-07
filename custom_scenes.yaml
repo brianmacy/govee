@@ -1,6 +1,8 @@
-# Hand-made scenes, same format as scenes.yaml (examples for 24 bulbs).
+# Hand-made scenes. Either a readable `effect:` (pattern, move, speed), built
+# for the config's bulb count, or raw base64 `param` like scenes.yaml (these
+# raw examples are for 24 bulbs).
 # The format, what each byte does and how to write new ones: docs/scenes.md.
-# Build new entries with `govee-sun make-scene` or the SDK, not by hand.
+# Try an effect without saving it: govee-sun config.yaml play --pattern ... --move ...
 scenes:
   # Static: all green, bulbs 11-12 (the strand joint) red.
   - name: "Middle Red"
@@ -14,9 +16,10 @@ scenes:
     code: 11312
     type: 2
     param: "AV8AAAABAAH//wEAMgEBADIY/wAA/wAAAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AEQD3AACAAA=="
-  # 3 red, 3 white repeating; in-area move flags 0x10 (one-way wrapping scroll), speed 236.
+  # 3 red, 3 white scrolling one way. Readable form: sized to the config's
+  # bulb count when loaded, so it still fits after you add strands.
   - name: "Candy Stripe"
-    category: "Custom"
-    code: 11312
-    type: 2
-    param: "AV8AAAABAAH//wCAFBQBAAAY/wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA////////////EADsAACAAA=="
+    effect:
+      pattern: "ff0000*3,ffffff*3"   # RRGGBB, *N repeats; period must divide the bulb count
+      move: scroll                   # static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse, or flags
+      speed: 236                     # 0-255, higher is faster

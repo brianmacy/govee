@@ -15,21 +15,41 @@ value *does* was worked out on an H705E with 2 strands (24 bulbs) and is marked
 The H705E plays the uploaded data, whatever the code is (confirmed). Custom
 scenes reuse Govee's "Swing" code, 11312.
 
-## Quick start
+## Quick start (no code, no rebuild)
+
+Try an effect straight away. It's sized to the config's bulb count
+(`segments:` × 4):
 
 ```sh
-govee-sun make-scene "Candy Stripe" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move 0x10 --speed 236
+govee-sun config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236
 ```
 
-1. Run `make-scene` as above, then paste its output into `custom_scenes.yaml`.
-2. Play the scene with `govee-sun config.yaml scene "Candy Stripe"`.
-3. Check what is actually playing with `govee-sun config.yaml state`. It also shows the controller's
-   configured bulb count, which is what `--bulbs` must be.
+To keep it, add a readable entry to `custom_scenes.yaml`. Scene files are read
+each time govee-sun runs, so a new scheme never needs a rebuild or a new
+binary:
 
-`--pattern` is a comma list of `RRGGBB` colours, each optionally `*N`,
-repeated to fill `--bulbs`. Its period must divide the bulb count.
-`--set I=RRGGBB` overrides single bulbs (0-based), and `--move`/`--speed` set
-the movement. From Rust, build an `effect::Effect` instead; see [sdk.md](sdk.md).
+```yaml
+  - name: "Candy Stripe"
+    effect:
+      pattern: "ff0000*3,ffffff*3"   # RRGGBB colours, *N repeats, repeated along the lights
+      set: {11: ff0000}              # optional single-bulb overrides (bulb from 0)
+      move: scroll                   # static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse, or flags (0x10)
+      speed: 236                     # 0-255, higher is faster (default 236)
+```
+
+Then run `govee-sun config.yaml scene "Candy Stripe"`, or set it as
+`sunset_scene:`. `code` (default 11312) and `type` (default 2) can be left out.
+The entry is built for the configured bulb count when it loads, so it still fits
+after you add strands, as long as the pattern's period divides the new count.
+`govee-sun config.yaml state` shows what's playing and the configured bulb
+count.
+
+For a raw entry instead (base64 `param`), `govee-sun make-scene <name> --bulbs N`
+takes the same options and prints one.
+
+The command-line options match the YAML fields: `--pattern`, `--set I=RRGGBB`
+(repeatable), `--move` and `--speed`. From Rust, use `effect::EffectSpec` or build
+an `effect::Effect`; see [sdk.md](sdk.md).
 Both are tested to reproduce the shipped Candy Stripe and Pong byte for byte,
 so use them rather than hand-encoding.
 
@@ -116,7 +136,7 @@ brisk bounce (confirmed). Govee's speed presets range over about 220–252.
 
 ## Examples (in custom_scenes.yaml)
 
-| Scene | `make-scene` arguments |
+| Scene | `play` / `make-scene` options |
 |---|---|
 | Middle Red | `--pattern 00ff00 --set 11=ff0000 --set 12=ff0000` (static) |
 | Pong | `--pattern 'ff0000*2,00ff00*22' --move 0x11 --speed 247` (the saved copy also has an older animated brightness effect and duration 50; `tests/effect.rs` builds it exactly) |

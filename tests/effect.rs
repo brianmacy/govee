@@ -15,6 +15,7 @@ fn find<'a>(all: &'a [Scene], name: &str) -> &'a Scene {
 const RED: [u8; 3] = [0xff, 0, 0];
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 const GREEN: [u8; 3] = [0, 0xff, 0];
+const CANDY_STRIPE_24: &str = "AV8AAAABAAH//wCAFBQBAAAY/wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA////////////EADsAACAAA==";
 
 #[test]
 fn decode_encode_round_trips_real_scenes() {
@@ -22,7 +23,7 @@ fn decode_encode_round_trips_real_scenes() {
     for s in scenes("tests/data/scenes.yaml")
         .into_iter()
         .chain(scenes("custom_scenes.yaml"))
-        .filter(|s| s.scene_type == 2)
+        .filter(|s| s.scene_type == 2 && !s.param.is_empty())
     {
         let raw = base64::engine::general_purpose::STANDARD
             .decode(&s.param)
@@ -54,9 +55,10 @@ fn builder_reproduces_our_scenes() {
                 .moving(movement::SCROLL, 236),
         ],
     };
+    // The Candy Stripe that was confirmed on the H705E (24 bulbs).
     assert_eq!(
         Scene::custom("Candy Stripe", &candy).unwrap().param,
-        find(&custom, "Candy Stripe").param
+        CANDY_STRIPE_24
     );
 
     // Pong predates the static brightness default: it used an animated one
@@ -91,4 +93,48 @@ fn decode_rejects_bad_lengths() {
     .unwrap();
     ok.push(0); // trailing byte after the last layer
     assert!(Effect::decode(&ok).is_err());
+}
+
+#[test]
+fn readable_effect_scene_builds_for_config_bulbs() {
+    // tests/data/config.yaml: 6 segments = 24 bulbs, loading custom_scenes.yaml.
+    let cfg = govee_sun::Config::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml"),
+    )
+    .unwrap();
+    let b = cfg.ble.as_ref().unwrap();
+    let s = b.scene("candy stripe").unwrap();
+    assert_eq!(
+        (s.code, s.scene_type, s.category.as_str()),
+        (11312, 2, "Custom")
+    );
+    assert_eq!(s.param, CANDY_STRIPE_24);
+
+    // The same spec scales: 36 bulbs gives 6 periods instead of 4.
+    let mut s = s.clone();
+    s.param.clear();
+    s.resolve(36).unwrap();
+    assert_eq!(s.effect().unwrap().layers[0].colors.len(), 36);
+}
+
+#[test]
+fn effect_spec_yaml_forms() {
+    use govee_sun::effect::EffectSpec;
+    let spec: EffectSpec = serde_yaml_ng::from_str(
+        "pattern: 00ff00\nset: {11: ff0000, 12: ff0000}\nmove: 0x11\nspeed: 247\n",
+    )
+    .unwrap();
+    let l = &spec.build(24).unwrap().layers[0];
+    assert_eq!(
+        (l.colors[10], l.colors[11], l.colors[12]),
+        (GREEN, RED, RED)
+    );
+    assert_eq!(l.in_area_move, [0x11, 0, 247]);
+
+    let named: EffectSpec = serde_yaml_ng::from_str("pattern: ff0000\nmove: bounce\n").unwrap();
+    assert_eq!(named.build(4).unwrap().layers[0].in_area_move[0], 0x11);
+    let bad: EffectSpec = serde_yaml_ng::from_str("pattern: ff0000\nmove: sideways\n").unwrap();
+    assert!(bad.build(4).is_err());
+    assert!(EffectSpec::new("ff0000*5").build(24).is_err()); // seam
+    assert!(EffectSpec::new("ff00").build(4).is_err()); // not RRGGBB
 }

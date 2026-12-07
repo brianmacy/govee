@@ -163,6 +163,9 @@ pub fn parse_bulb_count(f: &Frame) -> (u16, u8) {
     (u16::from_be_bytes([f[2], f[3]]), f[4])
 }
 
+/// Bulbs per colour segment on the H705E.
+pub const BULBS_PER_SEGMENT: usize = 4;
+
 /// Segment pages hold four `[brightness, r, g, b]` records each, page 1 first.
 pub const SEGMENTS_PER_PAGE: usize = 4;
 

@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use base64::Engine;
 use serde::Deserialize;
 
-use crate::effect::{self, CUSTOM_CODE, Effect};
+use crate::effect::{self, CUSTOM_CODE, Effect, EffectSpec};
 
 /// A scene: Govee's (from the library) or your own.
 #[derive(Debug, Clone, Deserialize)]
@@ -20,10 +20,11 @@ pub struct Scene {
     /// Govee's category, or "Custom".
     #[serde(default)]
     pub category: String,
-    /// Activation code (`33 05 04 <code LE>`).
+    /// Activation code (`33 05 04 <code LE>`); defaults to [`CUSTOM_CODE`].
+    #[serde(default = "custom_code")]
     pub code: u16,
     /// Scene type: 1 = RGB and 2 = RGBIC need their effect data uploaded first.
-    #[serde(rename = "type")]
+    #[serde(rename = "type", default = "rgbic")]
     pub scene_type: u8,
     /// Base64 effect data.
     #[serde(default)]
@@ -31,6 +32,18 @@ pub struct Scene {
     /// Speed presets the Govee app offers for this scene.
     #[serde(default)]
     pub speed: Vec<effect::SpeedPage>,
+    /// A readable effect (pattern, movement, speed) instead of `param`;
+    /// [`Scene::resolve`] turns it into `param` for a bulb count.
+    #[serde(default)]
+    pub effect: Option<EffectSpec>,
+}
+
+fn custom_code() -> u16 {
+    CUSTOM_CODE
+}
+
+fn rgbic() -> u8 {
+    2
 }
 
 impl Scene {
@@ -80,7 +93,28 @@ impl Scene {
             scene_type: 2,
             param: base64::engine::general_purpose::STANDARD.encode(effect.encode()?),
             speed: Vec::new(),
+            effect: None,
         })
+    }
+
+    /// Build `param` from the scene's `effect:` spec for `bulbs` bulbs.
+    /// Scenes without a spec are unchanged; a spec with a `param` is an error.
+    pub fn resolve(&mut self, bulbs: usize) -> Result<()> {
+        let Some(spec) = &self.effect else {
+            return Ok(());
+        };
+        if !self.param.is_empty() {
+            anyhow::bail!("scene {:?} has both effect and param", self.name);
+        }
+        let built = spec
+            .build(bulbs)
+            .with_context(|| format!("scene {:?}", self.name))?;
+        self.param = base64::engine::general_purpose::STANDARD.encode(built.encode()?);
+        self.scene_type = 2;
+        if self.category.is_empty() {
+            self.category = "Custom".to_string();
+        }
+        Ok(())
     }
 
     /// The scene's effect data decoded into layers (type 2 scenes).

@@ -67,7 +67,11 @@ let effect = Effect { layers: vec![Layer::per_bulb(stripe).moving(movement::SCRO
 lights.play_effect(&effect).await?;
 ```
 
-`examples/candy_stripe.rs` is this as a complete program. `Effect::decode` reads
+`effect::EffectSpec` is the same description as the readable scene entries: a
+pattern string, overrides, a movement name and a speed. Use `EffectSpec::build(bulbs)`
+to get an `Effect`. To change schemes without rebuilding, keep them in a scene file
+and load it with `scene::load_scenes` plus `Scene::resolve(bulbs)`, as govee-sun does.
+`examples/candy_stripe.rs` is a complete program. `Effect::decode` reads
 any type-2 scene's effect data. `examples/dump_scenes.rs` prints every layer of a
 scene file. To save an effect for the `scene` command, use
 `Scene::custom(name, &effect)?.to_yaml()` (or `govee-sun make-scene`) and add

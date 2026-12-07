@@ -207,6 +207,128 @@ pub fn repeat(period: &[[u8; 3]], bulbs: usize) -> Result<Vec<[u8; 3]>> {
     Ok(period.iter().copied().cycle().take(bulbs).collect())
 }
 
+/// Parse an `RRGGBB` colour (a leading `#` is allowed).
+pub fn parse_rgb(text: &str) -> Result<[u8; 3]> {
+    let t = text.trim().trim_start_matches('#');
+    let v = u32::from_str_radix(t, 16).ok().filter(|_| t.len() == 6);
+    let v = v.ok_or_else(|| anyhow::anyhow!("colour {text:?} is not RRGGBB"))?;
+    let [_, r, g, b] = v.to_be_bytes();
+    Ok([r, g, b])
+}
+
+/// Parse a pattern: comma-separated `RRGGBB` colours, each optionally `*N`
+/// (e.g. `ff0000*3,ffffff*3`).
+pub fn parse_pattern(text: &str) -> Result<Vec<[u8; 3]>> {
+    let mut out = Vec::new();
+    for token in text.split(',') {
+        let (c, n) = token.split_once('*').unwrap_or((token, "1"));
+        let n: usize = n
+            .trim()
+            .parse()
+            .with_context(|| format!("count in {token:?}"))?;
+        out.extend(std::iter::repeat_n(parse_rgb(c)?, n));
+    }
+    Ok(out)
+}
+
+/// Movement names accepted by [`parse_move`] and their flags.
+pub const MOVE_NAMES: [(&str, u8); 7] = [
+    ("static", 0x00),
+    ("scroll", 0x10),
+    ("bounce", 0x11),
+    ("scroll-reverse", 0x12),
+    ("enter-exit", 0x14),
+    ("wipe", 0x15),
+    ("enter-exit-reverse", 0x16),
+];
+
+/// Parse movement: a name from [`MOVE_NAMES`], or flags as hex (`0x10`) or decimal.
+pub fn parse_move(text: &str) -> Result<u8> {
+    let t = text.trim();
+    if let Some((_, f)) = MOVE_NAMES.iter().find(|(n, _)| n.eq_ignore_ascii_case(t)) {
+        return Ok(*f);
+    }
+    let n = match t.strip_prefix("0x") {
+        Some(h) => u8::from_str_radix(h, 16).ok(),
+        None => t.parse().ok(),
+    };
+    n.ok_or_else(|| {
+        let names: Vec<_> = MOVE_NAMES.iter().map(|(n, _)| *n).collect();
+        anyhow::anyhow!(
+            "movement {text:?} is not one of {} or a number",
+            names.join(", ")
+        )
+    })
+}
+
+/// A per-bulb effect described by pattern and movement, sized at build time.
+/// This is what a readable `effect:` entry in a scene file holds.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EffectSpec {
+    /// Colours repeated along the lights, e.g. `ff0000*3,ffffff*3`.
+    pub pattern: String,
+    /// Single-bulb overrides, bulb number (from 0) to `RRGGBB`.
+    #[serde(default)]
+    pub set: std::collections::BTreeMap<usize, String>,
+    /// Movement: a name from [`MOVE_NAMES`] or the flags as a number.
+    #[serde(default = "default_move", rename = "move")]
+    pub movement: MoveSpec,
+    /// Move speed 0-255, higher is faster.
+    #[serde(default = "default_speed")]
+    pub speed: u8,
+}
+
+/// Movement in an [`EffectSpec`]: a name or the flags.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum MoveSpec {
+    /// Flags byte.
+    Flags(u8),
+    /// A name from [`MOVE_NAMES`].
+    Name(String),
+}
+
+fn default_move() -> MoveSpec {
+    MoveSpec::Flags(movement::STATIC)
+}
+
+fn default_speed() -> u8 {
+    236
+}
+
+impl EffectSpec {
+    /// A spec with this pattern, static.
+    pub fn new(pattern: &str) -> Self {
+        EffectSpec {
+            pattern: pattern.to_string(),
+            set: Default::default(),
+            movement: default_move(),
+            speed: default_speed(),
+        }
+    }
+
+    /// Build the effect for `bulbs` bulbs (the controller's configured length).
+    pub fn build(&self, bulbs: usize) -> Result<Effect> {
+        let mut colors = repeat(&parse_pattern(&self.pattern)?, bulbs)?;
+        for (&i, c) in &self.set {
+            *colors
+                .get_mut(i)
+                .ok_or_else(|| anyhow::anyhow!("bulb {i} is past {bulbs} bulbs"))? = parse_rgb(c)?;
+        }
+        let flags = match &self.movement {
+            MoveSpec::Flags(f) => *f,
+            MoveSpec::Name(n) => parse_move(n)?,
+        };
+        let mut layer = Layer::per_bulb(colors);
+        if flags != movement::STATIC {
+            layer = layer.moving(flags, self.speed);
+        }
+        Ok(Effect {
+            layers: vec![layer],
+        })
+    }
+}
+
 /// One layer's ("page") speed presets, as Govee's scene library gives them.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
