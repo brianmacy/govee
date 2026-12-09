@@ -43,6 +43,9 @@ pub struct Config {
     pub reassert_minutes: i64,
     /// Optional Bluetooth state monitoring.
     pub ble: Option<BleConfig>,
+    /// Optional camera credentials file (`rtsp_url: ...`); `~/` is the home
+    /// folder, other relative paths are relative to the config.
+    pub camera_file: Option<PathBuf>,
 }
 
 /// The config's `ble:` section.
@@ -167,6 +170,10 @@ impl Config {
             if let Some(name) = &b.sunset_scene {
                 b.scene(name).context("sunset_scene")?;
             }
+        }
+        if let Some(f) = cfg.camera_file.take() {
+            let dir = path.parent().unwrap_or(Path::new("."));
+            cfg.camera_file = Some(crate::camera::resolve_path(&f, dir));
         }
         cfg.coords()?;
         if cfg.devices.is_empty() {

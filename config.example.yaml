@@ -31,6 +31,11 @@ check_interval_secs: 60
 # lights off. 0 = only send at sunset.
 reassert_minutes: 10
 
+# Camera pointed at the lights, for `snapshot`. The file holds one line,
+# rtsp_url: rtsp://USER:PASS@CAMERA_IP:554/stream1 (stream2 = low res),
+# and is kept outside the repo. Remove to disable.
+camera_file: ~/.config/govee/camera.yaml
+
 # Bluetooth state monitoring (works with the macOS firewall blocking
 # incoming connections). Remove this section to disable.
 ble:

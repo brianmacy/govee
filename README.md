@@ -42,6 +42,7 @@ govee-ctl config.yaml scenes                 # list scenes (yours first) with th
 govee-ctl config.yaml scene "Candy Stripe"   # play one by name or code; `scene <name> <level>` picks a speed
 govee-ctl config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236   # try an effect, no file edit
 govee-ctl make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move scroll  # print a raw scene entry
+govee-ctl config.yaml snapshot lights.jpg    # one frame from the camera (camera_file)
 ```
 
 Bluetooth commands must run from Terminal or launchd, not from another app's
@@ -57,6 +58,24 @@ and **Middle Red** (static). New schemes need no rebuild. Try one with `play`,
 then save it as a readable entry (`effect:` with pattern, move and speed) in
 `custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which
 movement flags do what.
+
+## Camera
+
+`snapshot` saves one frame from an RTSP camera aimed at the lights, so you (or an
+AI assistant) can check a scene without going outside. It needs `ffmpeg` on the
+PATH. Tested with a Tapo C520WS:
+
+1. In the Tapo app, create a Camera Account (gear → Advanced Settings → Camera
+   Account) and turn on Me → Tapo Lab → Third-Party Compatibility. RTSP (554)
+   and ONVIF (2020) stay closed until both are done and, sometimes, the camera
+   has been updated and power-cycled. Privacy Mode must be off.
+2. Put the stream URL in a file outside the repo and point `camera_file:` at it:
+   ```bash
+   mkdir -p ~/.config/govee && printf 'rtsp_url: rtsp://USER:PASS@CAMERA_IP:554/stream1\n' > ~/.config/govee/camera.yaml && chmod 600 ~/.config/govee/camera.yaml
+   ```
+   `stream1` is full resolution (2560x1440 on the C520WS), `stream2` low.
+
+Errors and logs show the URL as `rtsp://***@...`, never the credentials.
 
 ## The daemon
 

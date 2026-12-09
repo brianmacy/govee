@@ -1,14 +1,15 @@
 use std::net::UdpSocket;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
+use govee_ctl::camera::Camera;
 use govee_ctl::effect::{self, EffectSpec};
 use govee_ctl::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
 use tokio::runtime::Runtime;
 
-const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>]
+const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>]
        govee-ctl make-scene <name> --bulbs <n> <effect>
 effect: --pattern <RRGGBB[*n],..> [--set <i>=<RRGGBB>].. [--move <name|flags>] [--speed <0-255>]
         move names: static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse";
@@ -102,6 +103,18 @@ fn main() -> Result<()> {
                 };
                 println!("{:>6}  {:<12} {}{speeds}", s.code, s.category, s.name);
             }
+            Ok(())
+        }
+        "snapshot" => {
+            let [_, _, out] = args.as_slice() else {
+                bail!(USAGE);
+            };
+            let file = cfg
+                .camera_file
+                .as_ref()
+                .ok_or_else(|| anyhow!("no camera_file in config"))?;
+            Camera::load(file)?.snapshot(Path::new(out))?;
+            println!("saved {out}");
             Ok(())
         }
         "on" => set_power(&sock, &cfg, true),
