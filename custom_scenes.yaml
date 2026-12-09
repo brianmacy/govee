@@ -23,3 +23,12 @@ scenes:
       pattern: "ff0000*3,ffffff*3"   # RRGGBB, *N repeats; period must divide the bulb count
       move: scroll                   # static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse, or flags
       speed: 236                     # 0-255, higher is faster
+  # Everything off except blue, blue, white, yellow, yellow above each of the
+  # two Ukrainian flags on the porch. Bulb numbers were found with the camera,
+  # so they assume the current 24-bulb layout.
+  - name: "Flag Lights"
+    effect:
+      pattern: "000000"
+      set: {5: 0000ff, 6: 0000ff, 7: ffffff, 8: ffd000, 9: ffd000,
+            17: 0000ff, 18: 0000ff, 19: ffffff, 20: ffd000, 21: ffd000}
+      move: static
