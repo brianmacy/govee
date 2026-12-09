@@ -32,6 +32,11 @@ check_interval_secs: 60
 # lights off. 0 = only send at sunset.
 reassert_minutes: 10
 
+camera:
+  credentials_file: camera.yaml
+  flip: true
+  home: {pan: 0.163, tilt: -0.141}
+
 # Bluetooth state monitoring (works with the macOS firewall blocking
 # incoming connections). Remove this section to disable.
 ble:

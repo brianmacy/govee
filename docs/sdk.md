@@ -16,7 +16,8 @@ tokio = { version = "1", features = ["rt", "macros"] }
 | `ble` | Bluetooth: `Controller` (state, power, brightness, segment colours, scenes, effects), plus the frame builders and crypto underneath |
 | `effect` | Build and decode RGBIC effect data: `Effect`, `Layer`, `movement`, `repeat` |
 | `scene` | Scene files: `load_scenes`, `Scene::custom`, `Scene::upload` with speed presets |
-| `camera` | RTSP snapshots via ffmpeg: `Camera::load`, `Camera::snapshot`, `redact` |
+| `camera` | RTSP snapshots via ffmpeg: `Camera::load`, `Camera::snapshot`, `Camera::onvif`, `redact` |
+| `onvif` | Pan/tilt over ONVIF (WS-Security digest login): `Onvif::profile`, `status`, `relative_move`, `absolute_move` |
 | `config`, `schedule` | The daemon's config and sunset/sunrise logic |
 
 ## LAN

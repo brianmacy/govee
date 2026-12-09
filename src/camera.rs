@@ -43,11 +43,28 @@ impl Camera {
         Ok(cam)
     }
 
-    /// Save one frame as a JPEG (or whatever `out`'s extension says).
-    pub fn snapshot(&self, out: &Path) -> Result<()> {
-        let output = Command::new("ffmpeg")
-            .args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp"])
-            .args(["-timeout", "10000000", "-i", &self.rtsp_url])
+    /// The camera's ONVIF endpoint, using the login and host from `rtsp_url`.
+    pub fn onvif(&self) -> Result<crate::onvif::Onvif> {
+        let (user, pass, host) = split_url(&self.rtsp_url)
+            .ok_or_else(|| anyhow!("rtsp_url needs user:pass@host for ONVIF"))?;
+        Ok(crate::onvif::Onvif::new(
+            &host,
+            crate::onvif::PORT,
+            &user,
+            &pass,
+        ))
+    }
+
+    /// Save one frame as a JPEG (or whatever `out`'s extension says),
+    /// rotated 180 degrees if `flip`.
+    pub fn snapshot(&self, out: &Path, flip: bool) -> Result<()> {
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp"])
+            .args(["-timeout", "10000000", "-i", &self.rtsp_url]);
+        if flip {
+            cmd.args(["-vf", "hflip,vflip"]);
+        }
+        let output = cmd
             .args(["-frames:v", "1", "-update", "1", "-y"])
             .arg(out)
             .output()
@@ -90,4 +107,33 @@ pub fn resolve_path(path: &Path, base: &Path) -> PathBuf {
         (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
         _ => base.join(path),
     }
+}
+
+/// `(user, password, host)` from `rtsp://user:pass@host[:port]/...`, with
+/// `%XX` escapes in the user and password decoded.
+pub fn split_url(url: &str) -> Option<(String, String, String)> {
+    let rest = url.strip_prefix("rtsp://")?;
+    let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
+    let (userinfo, hostport) = authority.rsplit_once('@')?;
+    let (user, pass) = userinfo.split_once(':')?;
+    let host = hostport.split(':').next()?;
+    Some((
+        percent_decode(user)?,
+        percent_decode(pass)?,
+        host.to_string(),
+    ))
+}
+
+fn percent_decode(s: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut bytes = s.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let hex = [bytes.next()?, bytes.next()?];
+            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            out.push(b);
+        }
+    }
+    String::from_utf8(out).ok()
 }

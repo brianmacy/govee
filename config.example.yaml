@@ -31,10 +31,16 @@ check_interval_secs: 60
 # lights off. 0 = only send at sunset.
 reassert_minutes: 10
 
-# Camera pointed at the lights, for `snapshot`. The file holds one line,
-# rtsp_url: rtsp://USER:PASS@CAMERA_IP:554/stream1 (stream2 = low res),
-# and is kept outside the repo. Remove to disable.
-camera_file: ~/.config/govee/camera.yaml
+# Camera aimed at the lights, for `snapshot` and `ptz`. Remove to disable.
+camera:
+  # One line, kept outside the repo:
+  #   rtsp_url: rtsp://USER:PASS@CAMERA_IP:554/stream1   (stream2 = low res)
+  # ONVIF pan/tilt uses the same login and host, on port 2020.
+  credentials_file: ~/.config/govee/camera.yaml
+  flip: false          # true if the camera is mounted upside down
+  # Pan/tilt (-1 to 1) that frames the lights; `ptz home` returns there.
+  # Find it with `ptz move` and `snapshot`, then copy `ptz status` here.
+  # home: {pan: 0.0, tilt: 0.0}
 
 # Bluetooth state monitoring (works with the macOS firewall blocking
 # incoming connections). Remove this section to disable.

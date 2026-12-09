@@ -42,7 +42,8 @@ govee-ctl config.yaml scenes                 # list scenes (yours first) with th
 govee-ctl config.yaml scene "Candy Stripe"   # play one by name or code; `scene <name> <level>` picks a speed
 govee-ctl config.yaml play --pattern 'ff0000*3,ffffff*3' --move scroll --speed 236   # try an effect, no file edit
 govee-ctl make-scene "Stripes" --bulbs 24 --pattern 'ff0000*3,ffffff*3' --move scroll  # print a raw scene entry
-govee-ctl config.yaml snapshot lights.jpg    # one frame from the camera (camera_file)
+govee-ctl config.yaml snapshot lights.jpg    # one frame from the camera (`camera:` section)
+govee-ctl config.yaml ptz home               # aim the camera at the lights; also status, move <dp> <dt>, goto <p> <t>
 ```
 
 Bluetooth commands must run from Terminal or launchd, not from another app's
@@ -63,17 +64,21 @@ movement flags do what.
 
 `snapshot` saves one frame from an RTSP camera aimed at the lights, so you (or an
 AI assistant) can check a scene without going outside. It needs `ffmpeg` on the
-PATH. Tested with a Tapo C520WS:
+PATH. `ptz` pans and tilts it over ONVIF. Tested with a Tapo C520WS:
 
 1. In the Tapo app, create a Camera Account (gear → Advanced Settings → Camera
    Account) and turn on Me → Tapo Lab → Third-Party Compatibility. RTSP (554)
    and ONVIF (2020) stay closed until both are done and, sometimes, the camera
    has been updated and power-cycled. Privacy Mode must be off.
-2. Put the stream URL in a file outside the repo and point `camera_file:` at it:
+2. Put the stream URL in a file outside the repo and point `camera:
+   credentials_file:` at it:
    ```bash
    mkdir -p ~/.config/govee && printf 'rtsp_url: rtsp://USER:PASS@CAMERA_IP:554/stream1\n' > ~/.config/govee/camera.yaml && chmod 600 ~/.config/govee/camera.yaml
    ```
    `stream1` is full resolution (2560x1440 on the C520WS), `stream2` low.
+3. Aim it: `ptz move <dpan> <dtilt>` (steps of 0.1-0.2) and `snapshot` until the
+   lights are framed, then copy `ptz status` into `camera: home:`. Set
+   `flip: true` if it's mounted upside down.
 
 Errors and logs show the URL as `rtsp://***@...`, never the credentials.
 

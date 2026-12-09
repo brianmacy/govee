@@ -7,6 +7,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use sunrise::Coordinates;
 
+use crate::onvif::PanTilt;
 use crate::scene::{Scene, load_scenes};
 
 /// The daemon's config file (see config.example.yaml).
@@ -43,9 +44,21 @@ pub struct Config {
     pub reassert_minutes: i64,
     /// Optional Bluetooth state monitoring.
     pub ble: Option<BleConfig>,
-    /// Optional camera credentials file (`rtsp_url: ...`); `~/` is the home
-    /// folder, other relative paths are relative to the config.
-    pub camera_file: Option<PathBuf>,
+    /// Optional camera aimed at the lights.
+    pub camera: Option<CameraConfig>,
+}
+
+/// The config's `camera:` section.
+#[derive(Debug, Deserialize)]
+pub struct CameraConfig {
+    /// Credentials file (`rtsp_url: ...`); `~/` is the home folder, other
+    /// relative paths are relative to the config.
+    pub credentials_file: PathBuf,
+    /// Rotate snapshots 180 degrees (camera mounted upside down).
+    #[serde(default)]
+    pub flip: bool,
+    /// Pan/tilt that frames the lights, for `ptz home`.
+    pub home: Option<PanTilt>,
 }
 
 /// The config's `ble:` section.
@@ -171,9 +184,9 @@ impl Config {
                 b.scene(name).context("sunset_scene")?;
             }
         }
-        if let Some(f) = cfg.camera_file.take() {
+        if let Some(c) = cfg.camera.as_mut() {
             let dir = path.parent().unwrap_or(Path::new("."));
-            cfg.camera_file = Some(crate::camera::resolve_path(&f, dir));
+            c.credentials_file = crate::camera::resolve_path(&c.credentials_file, dir);
         }
         cfg.coords()?;
         if cfg.devices.is_empty() {

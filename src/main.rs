@@ -5,11 +5,13 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
 use govee_ctl::camera::Camera;
+use govee_ctl::config::CameraConfig;
 use govee_ctl::effect::{self, EffectSpec};
+use govee_ctl::onvif::PanTilt;
 use govee_ctl::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
 use tokio::runtime::Runtime;
 
-const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>]
+const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>|ptz [status|home|move <dpan> <dtilt>|goto <pan> <tilt>]]
        govee-ctl make-scene <name> --bulbs <n> <effect>
 effect: --pattern <RRGGBB[*n],..> [--set <i>=<RRGGBB>].. [--move <name|flags>] [--speed <0-255>]
         move names: static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse";
@@ -109,18 +111,61 @@ fn main() -> Result<()> {
             let [_, _, out] = args.as_slice() else {
                 bail!(USAGE);
             };
-            let file = cfg
-                .camera_file
-                .as_ref()
-                .ok_or_else(|| anyhow!("no camera_file in config"))?;
-            Camera::load(file)?.snapshot(Path::new(out))?;
+            let c = camera_config(&cfg)?;
+            Camera::load(&c.credentials_file)?.snapshot(Path::new(out), c.flip)?;
             println!("saved {out}");
             Ok(())
         }
+        "ptz" => ptz(&cfg, &args[2..]),
         "on" => set_power(&sock, &cfg, true),
         "off" => set_power(&sock, &cfg, false),
         _ => bail!(USAGE),
     }
+}
+
+fn camera_config(cfg: &Config) -> Result<&CameraConfig> {
+    cfg.camera
+        .as_ref()
+        .ok_or_else(|| anyhow!("no camera section in config"))
+}
+
+/// Pan/tilt the camera: `status`, `home`, `move <dpan> <dtilt>` or
+/// `goto <pan> <tilt>` (each -1 to 1). Prints the position afterwards.
+fn ptz(cfg: &Config, args: &[String]) -> Result<()> {
+    let c = camera_config(cfg)?;
+    let cam = Camera::load(&c.credentials_file)?.onvif()?;
+    let profile = cam.profile()?;
+    let num = |s: &String| s.parse::<f32>().context("pan/tilt must be numbers");
+    match args {
+        [] => {}
+        [cmd] if cmd == "status" => {}
+        [cmd] if cmd == "home" => {
+            let home = c.home.ok_or_else(|| anyhow!("no camera home in config"))?;
+            cam.absolute_move(&profile, home)?
+        }
+        [cmd, p, t] if cmd == "move" => cam.relative_move(
+            &profile,
+            PanTilt {
+                pan: num(p)?,
+                tilt: num(t)?,
+            },
+        )?,
+        [cmd, p, t] if cmd == "goto" => cam.absolute_move(
+            &profile,
+            PanTilt {
+                pan: num(p)?,
+                tilt: num(t)?,
+            },
+        )?,
+        _ => bail!(USAGE),
+    }
+    if args.first().is_some_and(|a| a != "status") {
+        // Let the motors finish before reading the position.
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    let at = cam.status(&profile)?;
+    println!("pan {:.3} tilt {:.3}", at.pan, at.tilt);
+    Ok(())
 }
 
 fn runtime() -> Result<Runtime> {

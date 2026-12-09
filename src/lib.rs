@@ -6,6 +6,7 @@
 //! - [`effect`]: build and decode RGBIC effect data (per-bulb colours, movement).
 //! - [`scene`]: scene files (Govee's library and your own).
 //! - [`camera`]: still frames from an RTSP camera pointed at the lights.
+//! - [`onvif`]: pan/tilt for ONVIF cameras.
 //! - [`config`] and [`schedule`]: the govee-ctl daemon's config and sunset/sunrise logic.
 //!
 //! Protocol documentation lives in `docs/` in the repository.
@@ -16,6 +17,7 @@ pub mod camera;
 pub mod config;
 pub mod effect;
 pub mod lan;
+pub mod onvif;
 pub mod scene;
 pub mod schedule;
 
