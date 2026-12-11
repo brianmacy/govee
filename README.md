@@ -57,7 +57,7 @@ your own scenes, which are searched first. It ships examples such as **Pong**
 (a red pair bouncing on green), **Candy Stripe** (3 red / 3 white scrolling)
 and **Middle Red** (static), plus a Christmas set to rotate at sunset:
 **Evergreen & Gold**, **Retro C9**, **Candle Glow**, **Winter Frost**,
-**Ruby & Gold**, **Tree Garland**, **Midnight Sleigh** and **Holly Wipe**.
+**Ruby & Gold**, **Tree Garland**, **Midnight Sleigh** and **Holly Drift**.
 New schemes need no rebuild. Try one with `play`,
 then save it as a readable entry (`effect:` with pattern, move and speed) in
 `custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which

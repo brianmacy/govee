@@ -140,10 +140,10 @@ fn sunset_scene_must_exist() {
 
 #[test]
 fn sunset_scene_takes_a_list() {
-    let c = load_with_sunset_scene("sunset_scene: [Pong, \"Holly Wipe\", Retro C9]").unwrap();
+    let c = load_with_sunset_scene("sunset_scene: [Pong, \"Holly Drift\", Retro C9]").unwrap();
     assert_eq!(
         c.ble.unwrap().sunset_scene,
-        ["Pong", "Holly Wipe", "Retro C9"]
+        ["Pong", "Holly Drift", "Retro C9"]
     );
 }
 

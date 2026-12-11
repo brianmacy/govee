@@ -74,9 +74,10 @@ scenes:
       pattern: "ffffff,ffd080,ff9000,001060*9"
       move: scroll
       speed: 245
-  # Holly Wipe: red and green blocks building up, then clearing.
-  - name: "Holly Wipe"
+  # Holly Drift: red and green in threes, drifting slowly. (A wipe looked
+  # good in tests but leaves much of the run dark for half of each cycle.)
+  - name: "Holly Drift"
     effect:
-      pattern: "ff0000*6,00a000*6"
-      move: wipe
-      speed: 236
+      pattern: "ff0000*3,00a000*3"
+      move: scroll
+      speed: 230
