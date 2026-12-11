@@ -32,3 +32,10 @@ scenes:
       set: {5: 0000ff, 6: 0000ff, 7: ffffff, 8: ffd000, 9: ffd000,
             17: 0000ff, 18: 0000ff, 19: ffffff, 20: ffd000, 21: ffd000}
       move: static
+  # Modern Christmas: mostly warm white with a champagne-gold and emerald
+  # accent every six bulbs, drifting slowly one way. Period 6 fits 12, 24, 36...
+  - name: "Evergreen & Gold"
+    effect:
+      pattern: "ffb870*3,ff9800,00c030,ff9800"
+      move: scroll
+      speed: 230
