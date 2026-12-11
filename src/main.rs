@@ -8,7 +8,9 @@ use govee_ctl::camera::Camera;
 use govee_ctl::config::CameraConfig;
 use govee_ctl::effect::{self, EffectSpec};
 use govee_ctl::onvif::PanTilt;
-use govee_ctl::{BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, set_power};
+use govee_ctl::{
+    BleConfig, Config, Scene, Scheduler, ble, is_night, log, night_window, pick_scene, set_power,
+};
 use tokio::runtime::Runtime;
 
 const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>|ptz [status|home|move <dpan> <dtilt>|goto <pan> <tilt>]]
@@ -255,6 +257,13 @@ fn status(cfg: &Config) -> Result<()> {
     println!("schedule: {}", schedule_summary(cfg));
     println!("tonight: on {}  off {} (with offsets)", fmt(on), fmt(off));
     println!("night now: {}", is_night(cfg, Utc::now(), today)?);
+    if let Some(b) = &cfg.ble {
+        match b.sunset_scene.as_slice() {
+            [] => {}
+            [one] => println!("sunset scene: {one}"),
+            many => println!("sunset scene: one of {} at random", many.join(", ")),
+        }
+    }
     Ok(())
 }
 
@@ -290,6 +299,9 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
         schedule_summary(cfg)
     ));
     let mut sched = Scheduler::new(cfg.on_at_sunset, cfg.off_at_sunrise);
+    // Index into sunset_scene: last night's pick, and tonight's once chosen.
+    let mut last_scene = None;
+    let mut tonight = None;
     let rt = runtime()?;
     let mut monitor = match &cfg.ble {
         Some(b) if b.poll_minutes > 0 => Some(StateMonitor {
@@ -313,16 +325,29 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
                 }
             }
         }
+        if !night {
+            tonight = None;
+        }
         if let Some(b) = &cfg.ble
-            && let Some(name) = &b.sunset_scene
+            && !b.sunset_scene.is_empty()
             && night
             && sched.scene_due()
         {
-            let scene = b.scene(name)?;
+            // Picked once per night, so a failed play retries the same scene.
+            let i = match tonight {
+                Some(i) => i,
+                None => {
+                    let random = getrandom::u32().map_err(|e| anyhow!("random scene: {e}"))?;
+                    *tonight.insert(pick_scene(b.sunset_scene.len(), last_scene, random))
+                }
+            };
+            let scene = b.scene(&b.sunset_scene[i])?;
             match play_scene(&rt, b, scene, None) {
                 Ok(()) => {
                     log(&format!("played sunset scene {}", scene.name));
                     sched.scene_played();
+                    last_scene = Some(i);
+                    tonight = None;
                 }
                 // Bluetooth may be busy (e.g. the phone app); retry next tick.
                 Err(e) => log(&format!("sunset scene failed: {e:#}")),

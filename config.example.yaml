@@ -57,5 +57,7 @@ ble:
   # Your own scenes (hand-edited), same format; checked before scenes_file.
   custom_scenes_file: custom_scenes.yaml
   # Scene (name or code) to play each night after the sunset "on" (needs
-  # on_at_sunset). Remove to keep whatever was last playing.
+  # on_at_sunset). Remove to keep whatever was last playing. A list rotates:
+  # one at random each night, never last night's again, e.g.
+  #   sunset_scene: ["Evergreen & Gold", "Retro C9", "Winter Frost"]
   sunset_scene: Pong

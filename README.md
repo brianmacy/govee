@@ -53,9 +53,12 @@ strand is 3 segments.
 ## Scenes
 
 `scenes.yaml` holds Govee's library for your model. `custom_scenes.yaml` holds
-your own scenes, which are searched first. It ships three examples: **Pong**
+your own scenes, which are searched first. It ships examples such as **Pong**
 (a red pair bouncing on green), **Candy Stripe** (3 red / 3 white scrolling)
-and **Middle Red** (static). New schemes need no rebuild. Try one with `play`,
+and **Middle Red** (static), plus a Christmas set to rotate at sunset:
+**Evergreen & Gold**, **Retro C9**, **Candle Glow**, **Winter Frost**,
+**Ruby & Gold**, **Tree Garland**, **Midnight Sleigh** and **Holly Wipe**.
+New schemes need no rebuild. Try one with `play`,
 then save it as a readable entry (`effect:` with pattern, move and speed) in
 `custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which
 movement flags do what.
@@ -95,7 +98,8 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
   the night, so lights switched off by an app timer or a power blip come back.
   Set it to 0 to disable.
 - **Sunset scene:** `ble: sunset_scene:` plays a scene once each night after the
-  sunset "on" (so only with `on_at_sunset` on). If Bluetooth is busy it retries. Restarts and reasserts don't
+  sunset "on" (so only with `on_at_sunset` on). Give a list instead of one name
+  to rotate: each night picks one at random, never the same as the night before. If Bluetooth is busy it retries. Restarts and reasserts don't
   replay it, so a scene you pick by hand stays until the next sunset.
 - **State log:** with a `ble:` section it reads state over Bluetooth every
   `poll_minutes` and logs each change to `~/Library/Logs/govee-ctl.log`.

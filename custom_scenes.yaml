@@ -39,3 +39,44 @@ scenes:
       pattern: "ffb870*3,ff9800,00c030,ff9800"
       move: scroll
       speed: 230
+  # --- Christmas set (rotated nightly by sunset_scene in config.yaml) ---
+  # Retro C9 multicolour: red, green, blue, gold, held still.
+  - name: "Retro C9"
+    effect:
+      pattern: "ff0000,00a000,0030ff,ffb000"
+      move: static
+  # Candle Glow: warm white with amber and honey bulbs drifting slowly by.
+  - name: "Candle Glow"
+    effect:
+      pattern: "ffc080*3,ff8a20,ffc080*2,ffa040,ffc080"
+      move: scroll
+      speed: 226
+  # Winter Frost: white and icy blues flowing the other way.
+  - name: "Winter Frost"
+    effect:
+      pattern: "ffffff,60b0ff,0040ff,60b0ff,ffffff*2"
+      move: scroll-reverse
+      speed: 230
+  # Ruby & Gold: two deep red, one gold, slow scroll.
+  - name: "Ruby & Gold"
+    effect:
+      pattern: "d00000*2,ffb400"
+      move: scroll
+      speed: 228
+  # Tree Garland: green with red, gold, blue and white ornaments, still.
+  - name: "Tree Garland"
+    effect:
+      pattern: "00a030*2,ff0000,00a030*2,ffb400,00a030*2,0040ff,00a030*2,ffffff"
+      move: static
+  # Midnight Sleigh: a white-gold comet racing over a midnight-blue run.
+  - name: "Midnight Sleigh"
+    effect:
+      pattern: "ffffff,ffd080,ff9000,001060*9"
+      move: scroll
+      speed: 245
+  # Holly Wipe: red and green blocks building up, then clearing.
+  - name: "Holly Wipe"
+    effect:
+      pattern: "ff0000*6,00a000*6"
+      move: wipe
+      speed: 236

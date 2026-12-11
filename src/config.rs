@@ -83,8 +83,10 @@ pub struct BleConfig {
     /// YAML file of your own scenes, same format; these take precedence by name.
     pub custom_scenes_file: Option<PathBuf>,
     /// Scene (name or code) to play each night after the sunset "on"
-    /// (only when `on_at_sunset` is true).
-    pub sunset_scene: Option<String>,
+    /// (only when `on_at_sunset` is true). A list picks one at random each
+    /// night, never the same as the night before.
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub sunset_scene: Vec<String>,
     /// Scenes loaded from `scenes_file`.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
@@ -141,6 +143,20 @@ fn range_mask(first: usize, last: usize, count: usize) -> Result<u64> {
     Ok((first..=last).fold(0, |m, i| m | 1 << i))
 }
 
+/// Accepts either a single string or a list of strings.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::One(s) => vec![s],
+        OneOrMany::Many(v) => v,
+    })
+}
+
 fn default_true() -> bool {
     true
 }
@@ -180,7 +196,7 @@ impl Config {
             for s in &mut b.scenes {
                 s.resolve(bulbs)?;
             }
-            if let Some(name) = &b.sunset_scene {
+            for name in &b.sunset_scene {
                 b.scene(name).context("sunset_scene")?;
             }
         }

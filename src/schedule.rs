@@ -123,3 +123,15 @@ impl Scheduler {
         self.scene_due = false;
     }
 }
+
+/// Index of tonight's sunset scene out of `count`, from a random number:
+/// any scene but last night's, when there is more than one.
+pub fn pick_scene(count: usize, last: Option<usize>, random: u32) -> usize {
+    match last {
+        Some(prev) if count > 1 && prev < count => {
+            let i = random as usize % (count - 1);
+            if i >= prev { i + 1 } else { i }
+        }
+        _ => random as usize % count.max(1),
+    }
+}

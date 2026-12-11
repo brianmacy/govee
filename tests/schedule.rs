@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use govee_ctl::{Config, Scheduler, is_night, night_window, set_power};
+use govee_ctl::{Config, Scheduler, is_night, night_window, pick_scene, set_power};
 
 fn cfg() -> Config {
     Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml")).unwrap()
@@ -102,19 +102,18 @@ fn sunset_scene_due_only_at_sunset() {
     assert!(!s.scene_due());
 }
 
-#[test]
-fn sunset_scene_must_exist() {
-    let c = cfg();
-    assert_eq!(
-        c.ble.as_ref().unwrap().sunset_scene.as_deref(),
-        Some("Pong")
-    );
-    let dir = std::env::temp_dir().join(format!("govee-ctl-test-{}", std::process::id()));
+/// Loads the test config with its `sunset_scene` line swapped for `line`.
+fn load_with_sunset_scene(line: &str) -> anyhow::Result<Config> {
+    let dir = std::env::temp_dir().join(format!(
+        "govee-ctl-test-{}-{}",
+        std::process::id(),
+        line.len()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let text = std::fs::read_to_string(base.join("config.yaml"))
         .unwrap()
-        .replace("sunset_scene: Pong", "sunset_scene: Nope")
+        .replace("sunset_scene: Pong", line)
         .replace(
             "scenes_file: scenes.yaml",
             &format!("scenes_file: {}", base.join("scenes.yaml").display()),
@@ -125,9 +124,44 @@ fn sunset_scene_must_exist() {
         );
     let path = dir.join("config.yaml");
     std::fs::write(&path, text).unwrap();
-    let err = Config::load(&path).unwrap_err();
+    let cfg = Config::load(&path);
     std::fs::remove_dir_all(&dir).unwrap();
+    cfg
+}
+
+#[test]
+fn sunset_scene_must_exist() {
+    assert_eq!(cfg().ble.unwrap().sunset_scene, ["Pong"]);
+    let err = load_with_sunset_scene("sunset_scene: Nope").unwrap_err();
     assert!(format!("{err:#}").contains("sunset_scene"), "{err:#}");
+    let err = load_with_sunset_scene("sunset_scene: [Pong, Nope]").unwrap_err();
+    assert!(format!("{err:#}").contains("Nope"), "{err:#}");
+}
+
+#[test]
+fn sunset_scene_takes_a_list() {
+    let c = load_with_sunset_scene("sunset_scene: [Pong, \"Holly Wipe\", Retro C9]").unwrap();
+    assert_eq!(
+        c.ble.unwrap().sunset_scene,
+        ["Pong", "Holly Wipe", "Retro C9"]
+    );
+}
+
+#[test]
+fn pick_scene_never_repeats_last_night_and_covers_the_rest() {
+    for last in 0..4 {
+        let picks: Vec<usize> = (0..12).map(|r| pick_scene(4, Some(last), r)).collect();
+        assert!(!picks.contains(&last), "{last}: {picks:?}");
+        for i in (0..4).filter(|&i| i != last) {
+            assert!(picks.contains(&i), "{last}: {picks:?}");
+        }
+    }
+    // First night: any scene; one scene: always it.
+    let first: Vec<usize> = (0..8).map(|r| pick_scene(4, None, r)).collect();
+    assert!((0..4).all(|i| first.contains(&i)));
+    assert!((0..5).all(|r| pick_scene(1, Some(0), r) == 0));
+    // A stale index (list shortened) is ignored.
+    assert!((0..5).all(|r| pick_scene(2, Some(7), r) < 2));
 }
 
 #[test]

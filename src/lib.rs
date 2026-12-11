@@ -23,7 +23,7 @@ pub mod schedule;
 
 pub use config::{BleConfig, Config};
 pub use scene::Scene;
-pub use schedule::{Scheduler, is_night, night_window, set_power};
+pub use schedule::{Scheduler, is_night, night_window, pick_scene, set_power};
 
 /// Print `msg` with a local timestamp (the daemon's log format).
 pub fn log(msg: &str) {
