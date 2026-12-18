@@ -371,14 +371,24 @@ async fn exchange(name: &str, scan_timeout: Duration, steps: &[Step]) -> Result<
 }
 
 async fn find(name: &str, timeout: Duration) -> Result<Peripheral> {
-    let manager = Manager::new().await?;
-    let central = manager
-        .adapters()
-        .await?
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow!("no Bluetooth adapter"))?;
-    central.start_scan(ScanFilter::default()).await?;
+    // On macOS these wait for Bluetooth to be on and allowed, with no limit.
+    let setup = async {
+        let manager = Manager::new().await?;
+        let central = manager
+            .adapters()
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow!("no Bluetooth adapter"))?;
+        central.start_scan(ScanFilter::default()).await?;
+        Ok::<_, anyhow::Error>(central)
+    };
+    let central = tokio::time::timeout(timeout, setup).await.map_err(|_| {
+        anyhow!(
+            "Bluetooth not ready after {}s: is it on, and is govee-ctl allowed to use it?",
+            timeout.as_secs()
+        )
+    })??;
     let deadline = tokio::time::Instant::now() + timeout;
     // The device advertises only every few seconds, so poll until it shows up.
     let found = loop {
