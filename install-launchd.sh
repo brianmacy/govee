@@ -1,5 +1,6 @@
 #!/bin/sh
-# Build govee-ctl and run it at login as a launchd user agent.
+# Build govee-ctl (or use a copied signed build where there is no Rust) and run
+# it at login as a launchd user agent.
 # Usage: ./install-launchd.sh [config.yaml]
 set -eu
 cd "$(dirname "$0")"
@@ -9,7 +10,15 @@ LABEL=com.github.govee-ctl
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/govee-ctl.log"
 
-./build.sh
+if command -v cargo >/dev/null 2>&1; then
+  ./build.sh
+elif [ -x target/release/govee-ctl ]; then
+  # A Mac without Rust: install a signed build copied from another Mac.
+  echo "no cargo: installing the existing target/release/govee-ctl"
+else
+  echo "no cargo and no target/release/govee-ctl: build on a Mac with Rust and copy it here" >&2
+  exit 1
+fi
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
