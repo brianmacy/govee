@@ -114,6 +114,8 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
   Privacy & Security → Bluetooth on that Mac; the permission follows the path.
 - **Bluetooth range:** the Mac must be close enough to connect, not just to see
   the controller. Too far, and reads fail with `connecting: no answer in 15s`.
+  `ble: retries:` (default 0) tries each command again that many more times,
+  logging each failed try; at the edge of range, 10 gets commands through.
 - **Uninstall:** run `launchctl bootout gui/$(id -u)/com.github.govee-ctl`, then
   delete `~/Library/LaunchAgents/com.github.govee-ctl.plist`.
 

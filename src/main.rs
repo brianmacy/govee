@@ -178,7 +178,7 @@ fn runtime() -> Result<Runtime> {
 }
 
 fn controller(b: &BleConfig) -> ble::Controller {
-    ble::Controller::new(&b.name, Duration::from_secs(b.scan_secs))
+    ble::Controller::new(&b.name, Duration::from_secs(b.scan_secs)).with_retries(b.retries)
 }
 
 fn read_state(rt: &Runtime, b: &BleConfig) -> Result<ble::LightState> {

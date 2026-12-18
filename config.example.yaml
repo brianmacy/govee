@@ -48,6 +48,7 @@ ble:
   name: Govee_H705E   # substring of the controller's Bluetooth name
   poll_minutes: 5          # read and log state changes this often
   scan_secs: 30            # how long to look for the controller
+  retries: 2               # tries again (scan, connect, send) this many more times on failure
   segments: 6              # colour segments (4 lights each); match the app's Number of Segments
   strands:                 # segment range per strand (strand 1 first);
     - 0-2                  # each 12-light strand is 3 segments

@@ -72,6 +72,9 @@ pub struct BleConfig {
     /// How long to scan for the device before giving up.
     #[serde(default = "default_scan_secs")]
     pub scan_secs: u64,
+    /// How many more times to try a Bluetooth command that fails (0 = once).
+    #[serde(default)]
+    pub retries: u32,
     /// Number of colour segments the controller reports.
     #[serde(default = "default_segments")]
     pub segments: usize,

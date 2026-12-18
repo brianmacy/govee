@@ -320,3 +320,10 @@ fn on_off_settings_default_to_true() {
         serde_yaml_ng::from_str("latitude: 1\nlongitude: 2\ndevices: [10.0.0.1]\n").unwrap();
     assert!(c.on_at_sunset && c.off_at_sunrise);
 }
+
+#[test]
+fn ble_retries_default_to_none_and_can_be_set() {
+    assert_eq!(cfg().ble.unwrap().retries, 0);
+    let c = load_with_sunset_scene("sunset_scene: Pong\n  retries: 10").unwrap();
+    assert_eq!(c.ble.unwrap().retries, 10);
+}

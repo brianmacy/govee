@@ -34,6 +34,37 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(6);
 /// which otherwise wait forever on a weak or busy link.
 const LINK_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Wait between Bluetooth retries, so the controller can drop a half-open link.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
+
+/// Runs `op`, and again up to `retries` more times while it fails, pausing
+/// `pause` between tries and logging each failure. Returns the last error.
+pub async fn with_retries<T, Fut>(
+    retries: u32,
+    pause: Duration,
+    mut op: impl FnMut() -> Fut,
+) -> Result<T>
+where
+    Fut: Future<Output = Result<T>>,
+{
+    let mut tried = 0;
+    loop {
+        match op().await {
+            Ok(v) => return Ok(v),
+            Err(e) if tried < retries => {
+                tried += 1;
+                crate::log(&format!(
+                    "Bluetooth try {tried} of {} failed: {e:#}",
+                    retries + 1
+                ));
+                tokio::time::sleep(pause).await;
+            }
+            Err(e) if retries > 0 => return Err(e.context(format!("after {} tries", retries + 1))),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// `fut`, or an error naming `what` if it takes longer than `LINK_TIMEOUT`.
 async fn bounded<T>(what: &str, fut: impl Future<Output = btleplug::Result<T>>) -> Result<T> {
     tokio::time::timeout(LINK_TIMEOUT, fut)
@@ -290,6 +321,7 @@ impl Step {
 pub struct Controller {
     name: String,
     scan_timeout: Duration,
+    retries: u32,
 }
 
 impl Controller {
@@ -299,6 +331,7 @@ impl Controller {
         Controller {
             name: name.to_string(),
             scan_timeout,
+            retries: 0,
         }
     }
 
@@ -367,7 +400,17 @@ impl Controller {
     /// Connect, handshake, send `steps` and return the replies they wait for.
     /// For commands this API doesn't wrap.
     pub async fn exchange(&self, steps: &[Step]) -> Result<Vec<Frame>> {
-        exchange(&self.name, self.scan_timeout, steps).await
+        with_retries(self.retries, RETRY_PAUSE, || {
+            exchange(&self.name, self.scan_timeout, steps)
+        })
+        .await
+    }
+
+    /// Try each exchange up to `retries` more times (scan, connect and all)
+    /// when it fails, e.g. at the edge of Bluetooth range.
+    pub fn with_retries(mut self, retries: u32) -> Self {
+        self.retries = retries;
+        self
     }
 }
 
