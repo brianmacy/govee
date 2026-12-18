@@ -30,6 +30,17 @@ pub const PSK: [u8; 16] = *b"MakingLifeSmarte";
 const WRITE_CHAR: Uuid = Uuid::from_u128(0x00010203_0405_0607_0809_0a0b0c0d2b11);
 const NOTIFY_CHAR: Uuid = Uuid::from_u128(0x00010203_0405_0607_0809_0a0b0c0d2b10);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(6);
+/// Limit for each link setup step (connect, service discovery, subscribe),
+/// which otherwise wait forever on a weak or busy link.
+const LINK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// `fut`, or an error naming `what` if it takes longer than `LINK_TIMEOUT`.
+async fn bounded<T>(what: &str, fut: impl Future<Output = btleplug::Result<T>>) -> Result<T> {
+    tokio::time::timeout(LINK_TIMEOUT, fut)
+        .await
+        .map_err(|_| anyhow!("{what}: no answer in {}s", LINK_TIMEOUT.as_secs()))?
+        .with_context(|| what.to_string())
+}
 
 /// Build a plaintext frame: `bytes`, zero fill, XOR checksum.
 pub fn frame(bytes: &[u8]) -> Frame {
@@ -363,7 +374,7 @@ impl Controller {
 /// Connect, handshake, run the steps and return the replies they waited for.
 async fn exchange(name: &str, scan_timeout: Duration, steps: &[Step]) -> Result<Vec<Frame>> {
     let p = find(name, scan_timeout).await?;
-    p.connect().await.context("connecting")?;
+    bounded("connecting", p.connect()).await?;
     let result = session(&p, steps).await;
     // Free the device's single BLE slot for the Govee app either way.
     let _ = p.disconnect().await;
@@ -414,7 +425,7 @@ async fn find(name: &str, timeout: Duration) -> Result<Peripheral> {
 }
 
 async fn session(p: &Peripheral, steps: &[Step]) -> Result<Vec<Frame>> {
-    p.discover_services().await?;
+    bounded("discovering services", p.discover_services()).await?;
     let chars = p.characteristics();
     let write = chars
         .iter()
@@ -424,7 +435,7 @@ async fn session(p: &Peripheral, steps: &[Step]) -> Result<Vec<Frame>> {
         .iter()
         .find(|c| c.uuid == NOTIFY_CHAR)
         .ok_or_else(|| anyhow!("no Govee notify characteristic"))?;
-    p.subscribe(notify).await?;
+    bounded("subscribing", p.subscribe(notify)).await?;
     let mut rx = p.notifications().await?;
 
     // Handshake: e7 01 returns the session key, e7 02 confirms it.

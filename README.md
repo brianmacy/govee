@@ -107,6 +107,13 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
   firewall blocking incoming connections.
 - **Config changes:** re-run `install-launchd.sh` after changing the config or
   code.
+- **A Mac without Rust:** clone the repo there, copy a signed
+  `target/release/govee-ctl` from a Mac that builds it (delete the old one
+  first: macOS kills a signed binary overwritten in place), and run
+  `install-launchd.sh`; it installs the copied build. Allow govee-ctl under
+  Privacy & Security → Bluetooth on that Mac; the permission follows the path.
+- **Bluetooth range:** the Mac must be close enough to connect, not just to see
+  the controller. Too far, and reads fail with `connecting: no answer in 15s`.
 - **Uninstall:** run `launchctl bootout gui/$(id -u)/com.github.govee-ctl`, then
   delete `~/Library/LaunchAgents/com.github.govee-ctl.plist`.
 
