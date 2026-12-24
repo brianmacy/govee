@@ -90,6 +90,9 @@ pub struct BleConfig {
     /// night, never the same as the night before.
     #[serde(default, deserialize_with = "one_or_many")]
     pub sunset_scene: Vec<String>,
+    /// YAML file where the daemon keeps the last sunset scene it played, so a
+    /// restart doesn't repeat it; relative to the config. Omit to forget it.
+    pub last_scene_file: Option<PathBuf>,
     /// Scenes loaded from `scenes_file`.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
@@ -112,6 +115,35 @@ impl BleConfig {
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(target) || Some(s.code) == code)
             .ok_or_else(|| anyhow!("unknown scene {target:?}; run the scenes command to list them"))
+    }
+
+    /// Index in `sunset_scene` of the last one played, from `last_scene_file`.
+    /// None if nothing is saved yet or that scene is no longer listed.
+    pub fn last_scene(&self) -> Result<Option<usize>> {
+        let Some(path) = &self.last_scene_file else {
+            return Ok(None);
+        };
+        let text = match std::fs::read_to_string(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            r => r.with_context(|| format!("reading {}", path.display()))?,
+        };
+        let last: String = serde_yaml_ng::from_str(&text)
+            .with_context(|| format!("parsing {}", path.display()))?;
+        for (i, listed) in self.sunset_scene.iter().enumerate() {
+            if self.scene(listed)?.name == last {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Save `scene` to `last_scene_file`, if there is one.
+    pub fn save_last_scene(&self, scene: &Scene) -> Result<()> {
+        let Some(path) = &self.last_scene_file else {
+            return Ok(());
+        };
+        std::fs::write(path, serde_yaml_ng::to_string(&scene.name)?)
+            .with_context(|| format!("writing {}", path.display()))
     }
 
     /// Segment bitmask for `target`: "all", a strand number from `strands`, or "a-b".
@@ -195,6 +227,7 @@ impl Config {
             {
                 b.scenes.extend(load_scenes(&dir.join(file))?);
             }
+            b.last_scene_file = b.last_scene_file.as_ref().map(|f| dir.join(f));
             let bulbs = b.bulbs();
             for s in &mut b.scenes {
                 s.resolve(bulbs)?;

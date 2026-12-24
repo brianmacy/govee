@@ -164,6 +164,36 @@ fn pick_scene_never_repeats_last_night_and_covers_the_rest() {
     assert!((0..5).all(|r| pick_scene(2, Some(7), r) < 2));
 }
 
+/// A restarted daemon must still know last night's scene.
+#[test]
+fn last_scene_survives_a_restart() {
+    let file = std::env::temp_dir().join(format!("govee-last-scene-{}.yaml", std::process::id()));
+    let load = |list: &str| {
+        let line = format!(
+            "sunset_scene: [{list}]\n  last_scene_file: {}",
+            file.display()
+        );
+        load_with_sunset_scene(&line).unwrap().ble.unwrap()
+    };
+    let before = load("Pong, Holly Drift, Retro C9");
+    assert_eq!(before.last_scene().unwrap(), None); // first ever night
+    before
+        .save_last_scene(before.scene("holly drift").unwrap())
+        .unwrap();
+
+    let after = load("Pong, Holly Drift, Retro C9");
+    let last = after.last_scene().unwrap();
+    assert_eq!(last, Some(1));
+    assert!((0..9).all(|r| pick_scene(3, last, r) != 1));
+    // Found by name after the list is reordered; ignored once dropped from it.
+    assert_eq!(load("Holly Drift, Pong").last_scene().unwrap(), Some(0));
+    assert_eq!(load("Pong, Retro C9").last_scene().unwrap(), None);
+
+    std::fs::write(&file, "[not, a, name]").unwrap();
+    assert!(after.last_scene().is_err());
+    std::fs::remove_file(&file).unwrap();
+}
+
 #[test]
 fn set_power_sends_lan_api_json() {
     let rx = UdpSocket::bind("127.0.0.1:0").unwrap();

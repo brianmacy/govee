@@ -110,7 +110,8 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
   Set it to 0 to disable.
 - **Sunset scene:** `ble: sunset_scene:` plays a scene once each night after the
   sunset "on" (so only with `on_at_sunset` on). Give a list instead of one name
-  to rotate: each night picks one at random, never the same as the night before. If Bluetooth is busy it retries. Restarts and reasserts don't
+  to rotate: each night picks one at random, never the same as the night before
+  (`last_scene_file:` remembers it across restarts). If Bluetooth is busy it retries. Restarts and reasserts don't
   replay it, so a scene you pick by hand stays until the next sunset.
 - **State log:** with a `ble:` section it reads state over Bluetooth every
   `poll_minutes` and logs each change to `~/Library/Logs/govee-ctl.log`.

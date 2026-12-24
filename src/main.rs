@@ -266,6 +266,9 @@ fn status(cfg: &Config) -> Result<()> {
             [one] => println!("sunset scene: {one}"),
             many => println!("sunset scene: one of {} at random", many.join(", ")),
         }
+        if let Some(i) = b.last_scene()? {
+            println!("last sunset scene: {}", b.sunset_scene[i]);
+        }
     }
     Ok(())
 }
@@ -304,7 +307,15 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
     ));
     let mut sched = Scheduler::new(cfg.on_at_sunset, cfg.off_at_sunrise);
     // Index into sunset_scene: last night's pick, and tonight's once chosen.
-    let mut last_scene = None;
+    let mut last_scene = match cfg.ble.as_ref().map(BleConfig::last_scene) {
+        Some(Ok(last)) => last,
+        // The lights should still work; the worst case is one repeated scene.
+        Some(Err(e)) => {
+            log(&format!("last sunset scene unknown: {e:#}"));
+            None
+        }
+        None => None,
+    };
     let mut tonight = None;
     let rt = runtime()?;
     // One for the daemon's lifetime, so its Bluetooth adapter is reused.
@@ -354,6 +365,9 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
                     log(&format!("played sunset scene {}", scene.name));
                     sched.scene_played();
                     last_scene = Some(i);
+                    if let Err(e) = b.save_last_scene(scene) {
+                        log(&format!("last sunset scene not saved: {e:#}"));
+                    }
                     tonight = None;
                 }
                 // Bluetooth may be busy (e.g. the phone app); retry next tick.
