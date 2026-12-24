@@ -36,7 +36,7 @@ fn main() -> Result<()> {
                 .ble
                 .as_ref()
                 .ok_or_else(|| anyhow!("no ble section in config"))?;
-            println!("{}", read_state(&runtime()?, b)?);
+            println!("{}", read_state(&runtime()?, &controller(b), b)?);
             Ok(())
         }
         "bright" => {
@@ -80,7 +80,7 @@ fn main() -> Result<()> {
                 _ => bail!(USAGE),
             };
             let scene = b.scene(target)?;
-            play_scene(&runtime()?, b, scene, speed)?;
+            play_scene(&runtime()?, &controller(b), scene, speed)?;
             println!("scene {} ({})", scene.name, scene.code);
             Ok(())
         }
@@ -181,18 +181,21 @@ fn controller(b: &BleConfig) -> ble::Controller {
     ble::Controller::new(&b.name, Duration::from_secs(b.scan_secs)).with_retries(b.retries)
 }
 
-fn read_state(rt: &Runtime, b: &BleConfig) -> Result<ble::LightState> {
-    rt.block_on(controller(b).state(b.segments))
+fn read_state(rt: &Runtime, lights: &ble::Controller, b: &BleConfig) -> Result<ble::LightState> {
+    rt.block_on(lights.state(b.segments))
 }
 
-fn play_scene(rt: &Runtime, b: &BleConfig, scene: &Scene, speed: Option<usize>) -> Result<()> {
+fn play_scene(
+    rt: &Runtime,
+    lights: &ble::Controller,
+    scene: &Scene,
+    speed: Option<usize>,
+) -> Result<()> {
     if speed.is_some() && scene.speed_levels() == 0 {
         bail!("scene {:?} has no speed setting", scene.name);
     }
     let upload = scene.upload(speed)?;
-    rt.block_on(
-        controller(b).play_scene(scene.code, upload.as_ref().map(|(d, c)| (d.as_slice(), *c))),
-    )
+    rt.block_on(lights.play_scene(scene.code, upload.as_ref().map(|(d, c)| (d.as_slice(), *c))))
 }
 
 /// Parse `--pattern`, `--set`, `--move`, `--speed` (and `--bulbs`, if given).
@@ -271,6 +274,7 @@ fn status(cfg: &Config) -> Result<()> {
 struct StateMonitor<'a> {
     cfg: &'a BleConfig,
     rt: &'a Runtime,
+    lights: &'a ble::Controller,
     next: DateTime<Utc>,
     last: Option<String>,
 }
@@ -281,7 +285,7 @@ impl StateMonitor<'_> {
             return;
         }
         self.next = now + chrono::Duration::minutes(self.cfg.poll_minutes);
-        let line = match read_state(self.rt, self.cfg) {
+        let line = match read_state(self.rt, self.lights, self.cfg) {
             Ok(s) => format!("state: {s}"),
             Err(e) => format!("state read failed: {e:#}"),
         };
@@ -303,10 +307,13 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
     let mut last_scene = None;
     let mut tonight = None;
     let rt = runtime()?;
-    let mut monitor = match &cfg.ble {
-        Some(b) if b.poll_minutes > 0 => Some(StateMonitor {
+    // One for the daemon's lifetime, so its Bluetooth adapter is reused.
+    let ble = cfg.ble.as_ref().map(|b| (b, controller(b)));
+    let mut monitor = match &ble {
+        Some((b, lights)) if b.poll_minutes > 0 => Some(StateMonitor {
             cfg: b,
             rt: &rt,
+            lights,
             next: Utc::now(),
             last: None,
         }),
@@ -328,7 +335,7 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
         if !night {
             tonight = None;
         }
-        if let Some(b) = &cfg.ble
+        if let Some((b, lights)) = &ble
             && !b.sunset_scene.is_empty()
             && night
             && sched.scene_due()
@@ -342,7 +349,7 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
                 }
             };
             let scene = b.scene(&b.sunset_scene[i])?;
-            match play_scene(&rt, b, scene, None) {
+            match play_scene(&rt, lights, scene, None) {
                 Ok(()) => {
                     log(&format!("played sunset scene {}", scene.name));
                     sched.scene_played();

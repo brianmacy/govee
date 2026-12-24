@@ -16,8 +16,9 @@ use aes::Aes128;
 use aes::cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use anyhow::{Context, Result, anyhow, bail};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter, WriteType};
-use btleplug::platform::{Manager, Peripheral};
+use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::{Stream, StreamExt};
+use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 /// Every frame is this long.
@@ -71,6 +72,14 @@ async fn bounded<T>(what: &str, fut: impl Future<Output = btleplug::Result<T>>) 
         .await
         .map_err(|_| anyhow!("{what}: no answer in {}s", LINK_TIMEOUT.as_secs()))?
         .with_context(|| what.to_string())
+}
+
+/// Log a failed clean-up. It must not fail a command the lights already took,
+/// or `with_retries` would send it again.
+fn log_failure(cleanup: Result<()>) {
+    if let Err(e) = cleanup {
+        crate::log(&format!("Bluetooth clean-up failed: {e:#}"));
+    }
 }
 
 /// Build a plaintext frame: `bytes`, zero fill, XOR checksum.
@@ -322,6 +331,9 @@ pub struct Controller {
     name: String,
     scan_timeout: Duration,
     retries: u32,
+    /// Opened on first use and kept: btleplug never ends an adapter's thread,
+    /// so a new one per command would pile up in a long-running program.
+    adapter: OnceCell<Adapter>,
 }
 
 impl Controller {
@@ -332,6 +344,7 @@ impl Controller {
             name: name.to_string(),
             scan_timeout,
             retries: 0,
+            adapter: OnceCell::new(),
         }
     }
 
@@ -400,10 +413,40 @@ impl Controller {
     /// Connect, handshake, send `steps` and return the replies they wait for.
     /// For commands this API doesn't wrap.
     pub async fn exchange(&self, steps: &[Step]) -> Result<Vec<Frame>> {
-        with_retries(self.retries, RETRY_PAUSE, || {
-            exchange(&self.name, self.scan_timeout, steps)
-        })
-        .await
+        with_retries(self.retries, RETRY_PAUSE, || self.exchange_once(steps)).await
+    }
+
+    async fn exchange_once(&self, steps: &[Step]) -> Result<Vec<Frame>> {
+        let central = self.adapter().await?;
+        let result = match find(central, &self.name, self.scan_timeout).await {
+            Ok(p) => connect_and_run(&p, steps).await,
+            Err(e) => Err(e),
+        };
+        // Cancels a connect that timed out. macOS keeps trying it otherwise, and
+        // enough of them use up the connections it allows one program.
+        log_failure(bounded("releasing connections", central.clear_peripherals()).await);
+        result
+    }
+
+    async fn adapter(&self) -> Result<&Adapter> {
+        // On macOS this waits for Bluetooth to be on and allowed, with no limit.
+        let open = self.adapter.get_or_try_init(|| async {
+            Manager::new()
+                .await?
+                .adapters()
+                .await?
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow!("no Bluetooth adapter"))
+        });
+        tokio::time::timeout(self.scan_timeout, open)
+            .await
+            .map_err(|_| {
+                anyhow!(
+                    "Bluetooth not ready after {}s: is it on, and is govee-ctl allowed to use it?",
+                    self.scan_timeout.as_secs()
+                )
+            })?
     }
 
     /// Try each exchange up to `retries` more times (scan, connect and all)
@@ -415,34 +458,17 @@ impl Controller {
 }
 
 /// Connect, handshake, run the steps and return the replies they waited for.
-async fn exchange(name: &str, scan_timeout: Duration, steps: &[Step]) -> Result<Vec<Frame>> {
-    let p = find(name, scan_timeout).await?;
+async fn connect_and_run(p: &Peripheral, steps: &[Step]) -> Result<Vec<Frame>> {
     bounded("connecting", p.connect()).await?;
-    let result = session(&p, steps).await;
+    let result = session(p, steps).await;
     // Free the device's single BLE slot for the Govee app either way.
-    let _ = p.disconnect().await;
+    log_failure(bounded("disconnecting", p.disconnect()).await);
     result
 }
 
-async fn find(name: &str, timeout: Duration) -> Result<Peripheral> {
-    // On macOS these wait for Bluetooth to be on and allowed, with no limit.
-    let setup = async {
-        let manager = Manager::new().await?;
-        let central = manager
-            .adapters()
-            .await?
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("no Bluetooth adapter"))?;
-        central.start_scan(ScanFilter::default()).await?;
-        Ok::<_, anyhow::Error>(central)
-    };
-    let central = tokio::time::timeout(timeout, setup).await.map_err(|_| {
-        anyhow!(
-            "Bluetooth not ready after {}s: is it on, and is govee-ctl allowed to use it?",
-            timeout.as_secs()
-        )
-    })??;
+/// Scan until a device whose name contains `name` shows up.
+async fn find(central: &Adapter, name: &str, timeout: Duration) -> Result<Peripheral> {
+    central.start_scan(ScanFilter::default()).await?;
     let deadline = tokio::time::Instant::now() + timeout;
     // The device advertises only every few seconds, so poll until it shows up.
     let found = loop {

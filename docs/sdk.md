@@ -39,7 +39,9 @@ let status = lan::status("192.168.1.50".parse()?, std::time::Duration::from_secs
 
 Each `Controller` call scans, connects, handshakes, runs its frames and
 disconnects. The device takes one connection at a time, so this leaves it free
-for the Govee app.
+for the Govee app. Keep one `Controller` for the life of a long-running program,
+on one tokio runtime: it reuses its Bluetooth adapter, and btleplug never ends an
+adapter's thread, so making a new `Controller` per command leaks them.
 
 ```rust
 use std::time::Duration;
