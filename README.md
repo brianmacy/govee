@@ -63,6 +63,15 @@ then save it as a readable entry (`effect:` with pattern, move and speed) in
 `custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which
 movement flags do what.
 
+**Epileptic Christmas** is a set of fast random patterns with bright white
+bursts: `./epileptic-xmas.sh rotate` shuffles them for two hours, and
+`./epileptic-xmas.sh calm` stops it. They stay under 3 flashes a second per
+bulb. `./epileptic-xmas.sh strobe` shuffles the **Epileptic Strobe** scenes
+instead. **Warning:** those flash 8-9 times a second, which can trigger
+seizures. Use them only where people read a warning sign before they can see the
+lights. `./deploy-xmas.sh <user@host>` starts either on another Mac and takes
+camera stills.
+
 ## Camera
 
 `snapshot` saves one frame from an RTSP camera aimed at the lights, so you (or an

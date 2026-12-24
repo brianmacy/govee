@@ -115,7 +115,20 @@ value in the low bits. On the H705E:
 | `13`, `16`, `17` | used by Govee's scenes (Fire uses 0x17) | `16` = reversed `14`; the others are unknown |
 
 `p_d` is the move speed: higher is faster. 236 is a calm scroll and 247 a
-brisk bounce (confirmed). Govee's speed presets range over about 220–252.
+brisk bounce (confirmed). Govee's speed presets range over about 220–252. The top
+of the range is steep. Measured by camera on 24 bulbs:
+
+| Speed | Bulbs per second |
+|---|---|
+| 247 | 5.7 |
+| 250 | 8.4 |
+| 252 | 13 |
+| 254 | 26 |
+| 255 | 52 |
+
+Each bulb flashes (bulbs per second ÷ pattern length) × bright bursts per
+pattern times a second. More than 3 a second can trigger seizures.
+
 `p_c` is usually 0; a few Govee scenes use 1 or 3 (unknown).
 
 ## Rules that matter

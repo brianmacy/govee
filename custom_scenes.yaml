@@ -81,3 +81,82 @@ scenes:
       pattern: "ff0000*3,00a000*3"
       move: scroll
       speed: 230
+  # --- Epileptic Christmas: randomly generated, fast, each with a bright white
+  # burst. More than 3 flashes a second can trigger seizures. These stay under
+  # that: speed 254 moves about 26 bulbs a second (measured by camera), so the
+  # 24-bulb pattern laps 1.1 times a second with at most two flashes per lap.
+  # Play with ./epileptic-xmas.sh, which picks at random.
+  - name: "Epileptic Christmas 1"
+    effect:
+      pattern: "ffffff*6,00ff00*3,00ffff*4,00ff00*2,00ffff*4,ff0000*3,00ffff*2"
+      move: scroll
+      speed: 254
+  - name: "Epileptic Christmas 2"
+    effect:
+      pattern: "ffffff*6,ff0000*3,0030ff*4,ffb000*2,00ffff*3,00ff00*3,0030ff*3"
+      move: scroll-reverse
+      speed: 254
+  - name: "Epileptic Christmas 3"
+    effect:
+      pattern: "ffffff*7,00ff00*4,ff0000*3,ff00c0*3,0030ff*2,ffb000*2,0030ff*3"
+      move: scroll
+      speed: 254
+  - name: "Epileptic Christmas 4"
+    effect:
+      pattern: "ffffff*5,ff0000*4,00ff00*4,00ffff*4,00ff00*3,0030ff*2,ff00c0*2"
+      move: scroll-reverse
+      speed: 254
+  - name: "Epileptic Christmas 5"
+    effect:
+      pattern: "ffffff*6,ff0000*4,00ffff*2,00ff00*4,ffb000*3,ff0000*2,00ffff*3"
+      move: scroll
+      speed: 254
+  - name: "Epileptic Christmas 6"
+    effect:
+      pattern: "ffffff*6,ff00c0*3,0030ff*3,ff0000*4,00ffff*3,0030ff*3,00ff00*2"
+      move: scroll-reverse
+      speed: 254
+  - name: "Epileptic Christmas 7"
+    effect:
+      pattern: "ffffff*6,00ff00*3,ffb000*2,ff00c0*2,0030ff*4,ffb000*4,ff0000*3"
+      move: scroll
+      speed: 254
+  - name: "Epileptic Christmas 8"
+    effect:
+      pattern: "ffffff*7,0030ff*2,ff0000*3,00ff00*3,ffb000*4,ff00c0*3,0030ff*2"
+      move: scroll-reverse
+      speed: 254
+  # --- Epileptic Strobe: WARNING, about 8-9 flashes a second, which can trigger
+  # seizures. Speed 255 moves about 52 bulbs a second, and these 12-bulb patterns
+  # flash white twice per lap. Only where people see a warning sign before they
+  # see the lights. Play with ./epileptic-xmas.sh strobe.
+  - name: "Epileptic Strobe 1"
+    effect:
+      pattern: "ffffff*3,0030ff*4,ffffff*2,00ff00*3"
+      move: scroll
+      speed: 255
+  - name: "Epileptic Strobe 2"
+    effect:
+      pattern: "ffffff*2,ff00c0*3,ffffff*4,00ffff*3"
+      move: scroll-reverse
+      speed: 255
+  - name: "Epileptic Strobe 3"
+    effect:
+      pattern: "ffffff*3,ff0000*3,ffffff*2,0030ff*4"
+      move: scroll
+      speed: 255
+  - name: "Epileptic Strobe 4"
+    effect:
+      pattern: "ffffff*3,ffb000*4,ffffff*2,0030ff*3"
+      move: scroll-reverse
+      speed: 255
+  - name: "Epileptic Strobe 5"
+    effect:
+      pattern: "ffffff*3,00ff00*4,ffffff*2,0030ff*3"
+      move: scroll
+      speed: 255
+  - name: "Epileptic Strobe 6"
+    effect:
+      pattern: "ffffff*4,00ff00*3,ffffff*2,ff00c0*3"
+      move: scroll-reverse
+      speed: 255
