@@ -84,6 +84,22 @@ impl Layer {
         }
     }
 
+    /// Sparkles: the controller keeps lighting random bulbs in random picks from
+    /// `colors`, as fast as it can. Unlit bulbs show the layer below. `density`
+    /// is how many: 5 leaves gaps, 20 covers 24 bulbs. Based on Govee's Fireworks.
+    pub fn sparkles(colors: Vec<[u8; 3]>, density: u8) -> Self {
+        Layer {
+            mode: 2,
+            mode_param: u16::from_be_bytes([density, 7]),
+            brightness: vec![[0xff, 0x00, 0x03, 0xff, 0x00, 0x00]],
+            color_ic: 2,
+            speed: 255,
+            duration: 1,
+            in_area_move: [movement::STATIC, 0, 0xff],
+            ..Layer::per_bulb(colors)
+        }
+    }
+
     /// Set in-area movement `flags` (see [`movement`]) at `speed` (higher = faster).
     pub fn moving(mut self, flags: u8, speed: u8) -> Self {
         self.in_area_move = [flags, 0, speed];
@@ -276,6 +292,18 @@ pub struct EffectSpec {
     /// Move speed 0-255, higher is faster.
     #[serde(default = "default_speed")]
     pub speed: u8,
+    /// Random sparkles on top of the pattern.
+    #[serde(default)]
+    pub sparkle: Option<SparkleSpec>,
+}
+
+/// Random sparkles in an [`EffectSpec`]; see [`Layer::sparkles`].
+#[derive(Debug, Clone, Deserialize)]
+pub struct SparkleSpec {
+    /// Colours to pick from, e.g. `ff0000,00ff00`.
+    pub colors: String,
+    /// How many bulbs sparkle: 5 is sparse, 20 covers 24 bulbs.
+    pub density: u8,
 }
 
 /// Movement in an [`EffectSpec`]: a name or the flags.
@@ -304,6 +332,7 @@ impl EffectSpec {
             set: Default::default(),
             movement: default_move(),
             speed: default_speed(),
+            sparkle: None,
         }
     }
 
@@ -323,9 +352,11 @@ impl EffectSpec {
         if flags != movement::STATIC {
             layer = layer.moving(flags, self.speed);
         }
-        Ok(Effect {
-            layers: vec![layer],
-        })
+        let mut layers = vec![layer];
+        if let Some(s) = &self.sparkle {
+            layers.push(Layer::sparkles(parse_pattern(&s.colors)?, s.density));
+        }
+        Ok(Effect { layers })
     }
 }
 

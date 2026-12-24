@@ -160,3 +160,81 @@ scenes:
       pattern: "ffffff*4,00ff00*3,ffffff*2,ff00c0*3"
       move: scroll-reverse
       speed: 255
+  # --- Christmas Insanity: WARNING, about 9 flashes a second, which can trigger
+  # seizures. Four flashes per lap at 52 bulbs a second (speed 255), each in its
+  # own colour with black between, so colours stay pure. On top, the controller
+  # sparkles random bulbs in all eight colours, so it never repeats. Layouts are
+  # randomly generated, always with red and green. Only where people see a
+  # warning sign before they see the lights. config.yaml picks one each sunset.
+  - name: "Christmas Insanity 1"
+    effect:
+      pattern: "ff0000*4,000000*4,00ff00*4,000000*2,0000ff*2,000000*4,00ffff*2,000000*2"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 2"
+    effect:
+      pattern: "ffc000*2,000000*3,ff0000*4,000000*3,00ff00*3,000000*3,ffffff*4,000000*2"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 3"
+    effect:
+      pattern: "ff5000*4,000000*3,00ff00*3,000000*4,ffffff*2,000000*3,ff0000*3,000000*2"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 4"
+    effect:
+      pattern: "ffffff*2,000000*3,ffc000*4,000000*3,00ff00*2,000000*3,ff0000*4,000000*3"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 5"
+    effect:
+      pattern: "ff0000*3,000000*3,ffc000*3,000000*2,00ffff*3,000000*3,00ff00*3,000000*4"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 6"
+    effect:
+      pattern: "ff0000*3,000000*3,ffffff*4,000000*4,00ff00*3,000000*3,ff00c0*2,000000*2"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 7"
+    effect:
+      pattern: "ff00c0*3,000000*4,00ff00*2,000000*3,0000ff*4,000000*2,ff0000*3,000000*3"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 8"
+    effect:
+      pattern: "ffc000*2,000000*2,00ff00*3,000000*2,ff0000*4,000000*3,8000ff*4,000000*4"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 9"
+    effect:
+      pattern: "ffc000*2,000000*2,00ff00*3,000000*3,00ffff*4,000000*2,ff0000*4,000000*4"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 10"
+    effect:
+      pattern: "8000ff*2,000000*4,ffc000*4,000000*4,ff0000*2,000000*2,00ff00*4,000000*2"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 11"
+    effect:
+      pattern: "00ff00*3,000000*4,8000ff*2,000000*3,ff0000*2,000000*2,ff00c0*4,000000*4"
+      move: scroll-reverse
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
+  - name: "Christmas Insanity 12"
+    effect:
+      pattern: "00ff00*4,000000*4,ff5000*2,000000*3,ff0000*3,000000*2,00ffff*3,000000*3"
+      move: scroll
+      speed: 255
+      sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}

@@ -44,6 +44,12 @@ after you add strands, as long as the pattern's period divides the new count.
 `govee-ctl config.yaml state` shows what's playing and the configured bulb
 count.
 
+`sparkle: {colors: "ff0000,00ff00,ffffff", density: 10}` adds a second layer: the
+controller keeps lighting random bulbs in random picks from those colours, and
+the pattern shows between them. Density 5 is sparse; 20 covers 24 bulbs. Its
+bytes are a sped-up version of Govee's Fireworks: mode 2, with the density as the
+high byte of mode_param (the low byte's meaning is unknown).
+
 For a raw entry instead (base64 `param`), `govee-ctl make-scene <name> --bulbs N`
 takes the same options and prints one.
 

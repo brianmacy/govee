@@ -138,3 +138,53 @@ fn effect_spec_yaml_forms() {
     assert!(EffectSpec::new("ff0000*5").build(24).is_err()); // seam
     assert!(EffectSpec::new("ff00").build(4).is_err()); // not RRGGBB
 }
+
+#[test]
+fn sparkle_adds_a_random_layer_over_the_pattern() {
+    use govee_ctl::effect::EffectSpec;
+    let spec: EffectSpec = serde_yaml_ng::from_str(
+        "pattern: ff0000*3,000000*3\nmove: scroll\nspeed: 255\n\
+         sparkle: {colors: \"ffffff,00ff00\", density: 10}\n",
+    )
+    .unwrap();
+    let e = spec.build(24).unwrap();
+    assert_eq!(e.layers.len(), 2);
+    assert_eq!(e.layers[0].colors.len(), 24);
+    assert_eq!(e.layers[1].colors, [[0xff; 3], [0, 0xff, 0]]);
+    // The bytes that sparkled on an H705E.
+    let hex: String = e.encode().unwrap()[1 + 1 + e.encode().unwrap()[1] as usize..]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(
+        hex,
+        "1d00020a070001ff0003ff000002ff0102ffffff00ff000000ff00008000"
+    );
+}
+
+/// Each Christmas Insanity scene flashes four times a lap, with red and green.
+#[test]
+fn christmas_insanity_scenes_keep_the_strobe_rate() {
+    let all = scenes("custom_scenes.yaml");
+    let set: Vec<_> = all
+        .iter()
+        .filter(|s| s.name.starts_with("Christmas Insanity "))
+        .collect();
+    assert_eq!(set.len(), 12);
+    for s in set {
+        let mut s = s.clone();
+        s.resolve(24).unwrap();
+        let e = s.effect().unwrap();
+        let c = &e.layers[0].colors;
+        let starts = (0..24)
+            .filter(|&i| c[i] != [0; 3] && c[(i + 23) % 24] == [0; 3])
+            .count();
+        assert_eq!(starts, 4, "{}", s.name);
+        assert_eq!(e.layers[0].in_area_move[2], 255, "{}", s.name);
+        assert!(
+            c.contains(&[0xff, 0, 0]) && c.contains(&[0, 0xff, 0]),
+            "{}",
+            s.name
+        );
+    }
+}

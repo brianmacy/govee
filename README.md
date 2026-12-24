@@ -69,7 +69,9 @@ bursts: `./epileptic-xmas.sh rotate` shuffles them for two hours, and
 bulb. `./epileptic-xmas.sh strobe` shuffles the **Epileptic Strobe** scenes
 instead. **Warning:** those flash 8-9 times a second, which can trigger
 seizures. Use them only where people read a warning sign before they can see the
-lights. `./deploy-xmas.sh <user@host>` starts either on another Mac and takes
+lights. The same warning goes for **Christmas Insanity**, 12 random layouts that
+strobe about 9 times a second in pure colours, with random sparkles in all of
+them on top; list them in `sunset_scene` for a new one each night. `./deploy-xmas.sh <user@host>` starts either on another Mac and takes
 camera stills.
 
 ## Camera
