@@ -357,3 +357,28 @@ fn ble_retries_default_to_none_and_can_be_set() {
     let c = load_with_sunset_scene("sunset_scene: Pong\n  retries: 10").unwrap();
     assert_eq!(c.ble.unwrap().retries, 10);
 }
+
+// What the Bluetooth reference data gives for 24 bulbs (as in core/tests/effect.rs).
+const CANDY_STRIPE_24: &str = "AV8AAAABAAH//wCAFBQBAAAY/wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA////////////EADsAACAAA==";
+
+#[test]
+fn readable_effect_scene_builds_for_config_bulbs() {
+    // tests/data/config.yaml: 6 segments = 24 bulbs, loading custom_scenes.yaml.
+    let cfg = govee_ctl::Config::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml"),
+    )
+    .unwrap();
+    let b = cfg.ble.as_ref().unwrap();
+    let s = b.scene("candy stripe").unwrap();
+    assert_eq!(
+        (s.code, s.scene_type, s.category.as_str()),
+        (11312, 2, "Custom")
+    );
+    assert_eq!(s.param, CANDY_STRIPE_24);
+
+    // The same spec scales: 36 bulbs gives 6 periods instead of 4.
+    let mut s = s.clone();
+    s.param.clear();
+    s.resolve(36).unwrap();
+    assert_eq!(s.effect().unwrap().layers[0].colors.len(), 36);
+}

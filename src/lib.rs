@@ -15,13 +15,11 @@
 pub mod ble;
 pub mod camera;
 pub mod config;
-pub mod effect;
-pub mod lan;
 pub mod onvif;
-pub mod scene;
 pub mod schedule;
 
 pub use config::{BleConfig, Config};
+pub use govee_core::{effect, lan, scene};
 pub use scene::Scene;
 pub use schedule::{Scheduler, is_night, night_window, pick_scene, set_power};
 

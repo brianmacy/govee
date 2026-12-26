@@ -167,6 +167,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -394,16 +395,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "govee-ctl"
+name = "govee-core"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "anyhow",
+ "base64",
+ "chrono",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sunrise",
+]
+
+[[package]]
+name = "govee-ctl"
+version = "0.1.0"
+dependencies = [
  "anyhow",
  "base64",
  "btleplug",
  "chrono",
  "futures",
  "getrandom",
+ "govee-core",
  "serde",
  "serde_json",
  "serde_yaml_ng",

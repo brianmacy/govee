@@ -4,11 +4,11 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
+use govee_core::schedule::Times;
 use serde::Deserialize;
-use sunrise::Coordinates;
 
 use crate::onvif::PanTilt;
-use crate::scene::{Scene, load_scenes};
+use crate::scene::{Scene, find_scene, load_scenes};
 
 /// The daemon's config file (see config.example.yaml).
 #[derive(Debug, Deserialize)]
@@ -110,11 +110,7 @@ impl BleConfig {
 
     /// Scene named `target` (case-insensitive) or with code `target`.
     pub fn scene(&self, target: &str) -> Result<&Scene> {
-        let code = target.parse::<u16>().ok();
-        self.scenes
-            .iter()
-            .find(|s| s.name.eq_ignore_ascii_case(target) || Some(s.code) == code)
-            .ok_or_else(|| anyhow!("unknown scene {target:?}; run the scenes command to list them"))
+        find_scene(&self.scenes, target)
     }
 
     /// Index in `sunset_scene` of the last one played, from `last_scene_file`.
@@ -240,7 +236,7 @@ impl Config {
             let dir = path.parent().unwrap_or(Path::new("."));
             c.credentials_file = crate::camera::resolve_path(&c.credentials_file, dir);
         }
-        cfg.coords()?;
+        cfg.times().coords()?;
         if cfg.devices.is_empty() {
             return Err(anyhow!("config lists no devices"));
         }
@@ -252,9 +248,13 @@ impl Config {
         Ok(cfg)
     }
 
-    /// The location as sunrise-crate coordinates.
-    pub fn coords(&self) -> Result<Coordinates> {
-        Coordinates::new(self.latitude, self.longitude)
-            .ok_or_else(|| anyhow!("invalid latitude/longitude"))
+    /// The location and offsets the schedule needs.
+    pub fn times(&self) -> Times {
+        Times {
+            latitude: self.latitude,
+            longitude: self.longitude,
+            on_offset_minutes: self.on_offset_minutes,
+            off_offset_minutes: self.off_offset_minutes,
+        }
     }
 }

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use base64::Engine;
 use serde::Deserialize;
 
@@ -81,6 +81,15 @@ pub fn load_scenes(path: &Path) -> Result<Vec<Scene>> {
     Ok(serde_yaml_ng::from_str::<SceneFile>(&text)
         .with_context(|| format!("parsing {}", path.display()))?
         .scenes)
+}
+
+/// The scene named `target` (case-insensitive) or with code `target`; the first match.
+pub fn find_scene<'a>(scenes: &'a [Scene], target: &str) -> Result<&'a Scene> {
+    let code = target.parse::<u16>().ok();
+    scenes
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case(target) || Some(s.code) == code)
+        .ok_or_else(|| anyhow!("unknown scene {target:?}; run the scenes command to list them"))
 }
 
 impl Scene {

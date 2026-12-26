@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use base64::Engine;
-use govee_ctl::effect::{Effect, Layer, movement, repeat};
-use govee_ctl::scene::{Scene, load_scenes};
+use govee_core::effect::{Effect, Layer, movement, repeat};
+use govee_core::scene::{Scene, load_scenes};
 
 fn scenes(file: &str) -> Vec<Scene> {
-    load_scenes(&Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap()
+    load_scenes(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(file)).unwrap()
 }
 
 fn find<'a>(all: &'a [Scene], name: &str) -> &'a Scene {
@@ -96,30 +96,8 @@ fn decode_rejects_bad_lengths() {
 }
 
 #[test]
-fn readable_effect_scene_builds_for_config_bulbs() {
-    // tests/data/config.yaml: 6 segments = 24 bulbs, loading custom_scenes.yaml.
-    let cfg = govee_ctl::Config::load(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml"),
-    )
-    .unwrap();
-    let b = cfg.ble.as_ref().unwrap();
-    let s = b.scene("candy stripe").unwrap();
-    assert_eq!(
-        (s.code, s.scene_type, s.category.as_str()),
-        (11312, 2, "Custom")
-    );
-    assert_eq!(s.param, CANDY_STRIPE_24);
-
-    // The same spec scales: 36 bulbs gives 6 periods instead of 4.
-    let mut s = s.clone();
-    s.param.clear();
-    s.resolve(36).unwrap();
-    assert_eq!(s.effect().unwrap().layers[0].colors.len(), 36);
-}
-
-#[test]
 fn effect_spec_yaml_forms() {
-    use govee_ctl::effect::EffectSpec;
+    use govee_core::effect::EffectSpec;
     let spec: EffectSpec = serde_yaml_ng::from_str(
         "pattern: 00ff00\nset: {11: ff0000, 12: ff0000}\nmove: 0x11\nspeed: 247\n",
     )
@@ -141,7 +119,7 @@ fn effect_spec_yaml_forms() {
 
 #[test]
 fn sparkle_adds_a_random_layer_over_the_pattern() {
-    use govee_ctl::effect::EffectSpec;
+    use govee_core::effect::EffectSpec;
     let spec: EffectSpec = serde_yaml_ng::from_str(
         "pattern: ff0000*3,000000*3\nmove: scroll\nspeed: 255\n\
          sparkle: {colors: \"ffffff,00ff00\", density: 10}\n",
