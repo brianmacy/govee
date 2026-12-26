@@ -1,6 +1,6 @@
 # ESP32-C6 light board: design
 
-Status: draft for review, 2026-12-26.
+Status: approved 2026-12-26. Plan: `docs/superpowers/plans/2026-12-26-esp32-board.md`.
 
 ## Goal
 
@@ -16,7 +16,8 @@ touching the board.
 ## What it does each night
 
 1. Time comes from the internet (SNTP). Sunset and sunrise are computed on the
-   board from latitude and longitude, by the same code as today.
+   board from latitude and longitude, by the same code as today. The board works in
+   UTC; `govee-ctl` shows times in the Mac's time zone.
 2. At sunset it picks a random scene from the rotation, never the last one
    played, and uploads it over Bluetooth. Playing a scene also turns the lights
    on, so they come on already showing it.
@@ -64,7 +65,8 @@ cloud service is involved.
 - **Access:** every request, reads included, needs `Authorization: Bearer <token>`.
   The token is 256 random bits made at setup and compared in constant time. A
   wrong or missing token gets 401 and no other information.
-- **Limits:** request bodies up to 64 KB (updates excepted), and a small fixed
+- **Limits:** request bodies up to 16 KB (updates excepted), to protect the board's memory;
+  20 KB of pushed scenes in all, and a small fixed
   number of connections.
 - **Secrets** live in `~/.config/govee/board.yaml` on the Mac, readable only by
   the user and outside the repository, and in the board's storage. They are never
@@ -82,7 +84,7 @@ cloud service is involved.
 | `POST /api/play` | Play a stored scene, or an unsaved one to try it out |
 | `POST /api/power` | Lights on or off |
 | `POST /api/brightness` | 1-100 |
-| `GET`, `PUT /api/settings` | Location, time zone, offsets, brightness, fallback and reassert times; never the secrets |
+| `GET`, `PUT /api/settings` | Location, offsets, brightness, fallback and reassert times, how to reach the lights; never the secrets |
 | `POST /api/update` | New firmware |
 
 Requests carry YAML and replies are JSON. A new scene goes through the same
