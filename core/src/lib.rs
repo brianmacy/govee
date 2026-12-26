@@ -6,7 +6,9 @@
 #![warn(missing_docs)]
 
 pub mod ble;
+pub mod board;
 pub mod effect;
 pub mod lan;
+pub mod night;
 pub mod scene;
 pub mod schedule;
