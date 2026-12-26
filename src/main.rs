@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{DateTime, Local, Utc};
+use govee_core::night::next_night;
 use govee_ctl::camera::Camera;
 use govee_ctl::config::CameraConfig;
 use govee_ctl::effect::{self, EffectSpec};
@@ -261,13 +262,25 @@ fn status(cfg: &Config) -> Result<()> {
     println!("tonight: on {}  off {} (with offsets)", fmt(on), fmt(off));
     println!("night now: {}", is_night(cfg, Utc::now(), today)?);
     if let Some(b) = &cfg.ble {
+        let evening = next_night(&cfg.times(), Utc::now())?.evening;
+        if let Some(c) = &b.calendar {
+            let names = b.rotation(evening)?;
+            println!(
+                "category tonight: {} ({})",
+                c.category(evening),
+                names.join(", ")
+            );
+            if let Some((day, next)) = c.next_change(evening) {
+                println!("next category: {next} from {}", day.format("%a %b %-d"));
+            }
+        }
         match b.sunset_scene.as_slice() {
             [] => {}
             [one] => println!("sunset scene: {one}"),
             many => println!("sunset scene: one of {} at random", many.join(", ")),
         }
-        if let Some(i) = b.last_scene()? {
-            println!("last sunset scene: {}", b.sunset_scene[i]);
+        if let Some(name) = b.last_scene()? {
+            println!("last sunset scene: {name}");
         }
     }
     Ok(())
@@ -299,6 +312,24 @@ impl StateMonitor<'_> {
     }
 }
 
+/// A random scene from tonight's rotation, but not last night's; None if the
+/// config has no scenes to rotate.
+fn tonights_scene(cfg: &Config, b: &BleConfig, now: DateTime<Utc>) -> Result<Option<String>> {
+    let rotation = b.rotation(next_night(&cfg.times(), now)?.evening)?;
+    if rotation.is_empty() {
+        return Ok(None);
+    }
+    let last = b.last_in(&rotation).unwrap_or_else(|e| {
+        // The lights should still work; the worst case is one repeated scene.
+        log(&format!("last sunset scene unknown: {e:#}"));
+        None
+    });
+    let random = getrandom::u32().map_err(|e| anyhow!("random scene: {e}"))?;
+    Ok(Some(
+        rotation[pick_scene(rotation.len(), last, random)].clone(),
+    ))
+}
+
 fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
     log(&format!(
         "starting; devices {:?}; {}",
@@ -306,17 +337,8 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
         schedule_summary(cfg)
     ));
     let mut sched = Scheduler::new(cfg.on_at_sunset, cfg.off_at_sunrise);
-    // Index into sunset_scene: last night's pick, and tonight's once chosen.
-    let mut last_scene = match cfg.ble.as_ref().map(BleConfig::last_scene) {
-        Some(Ok(last)) => last,
-        // The lights should still work; the worst case is one repeated scene.
-        Some(Err(e)) => {
-            log(&format!("last sunset scene unknown: {e:#}"));
-            None
-        }
-        None => None,
-    };
-    let mut tonight = None;
+    // Tonight's scene, once chosen.
+    let mut tonight: Option<String> = None;
     let rt = runtime()?;
     // One for the daemon's lifetime, so its Bluetooth adapter is reused.
     let ble = cfg.ble.as_ref().map(|b| (b, controller(b)));
@@ -347,24 +369,23 @@ fn run(cfg: &Config, sock: &UdpSocket) -> Result<()> {
             tonight = None;
         }
         if let Some((b, lights)) = &ble
-            && !b.sunset_scene.is_empty()
             && night
             && sched.scene_due()
         {
             // Picked once per night, so a failed play retries the same scene.
-            let i = match tonight {
-                Some(i) => i,
-                None => {
-                    let random = getrandom::u32().map_err(|e| anyhow!("random scene: {e}"))?;
-                    *tonight.insert(pick_scene(b.sunset_scene.len(), last_scene, random))
-                }
+            if tonight.is_none() {
+                tonight = tonights_scene(cfg, b, now)?;
+            }
+            let Some(name) = &tonight else {
+                // Nothing to rotate: keep whatever the lights last showed.
+                sched.scene_played();
+                continue;
             };
-            let scene = b.scene(&b.sunset_scene[i])?;
+            let scene = b.scene(name)?;
             match play_scene(&rt, lights, scene, None) {
                 Ok(()) => {
                     log(&format!("played sunset scene {}", scene.name));
                     sched.scene_played();
-                    last_scene = Some(i);
                     if let Err(e) = b.save_last_scene(scene) {
                         log(&format!("last sunset scene not saved: {e:#}"));
                     }

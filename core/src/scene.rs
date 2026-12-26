@@ -17,9 +17,13 @@ use crate::effect::{self, CUSTOM_CODE, Effect, EffectSpec};
 pub struct Scene {
     /// Name to select it by (case-insensitive).
     pub name: String,
-    /// Govee's category, or "Custom".
+    /// Govee's category, "Custom", or one from the calendar (see
+    /// [`Calendar`](crate::calendar::Calendar)).
     #[serde(default)]
     pub category: String,
+    /// Whether the calendar may pick it for a night; false = only by hand.
+    #[serde(default = "yes")]
+    pub rotate: bool,
     /// Activation code (`33 05 04 <code LE>`); defaults to [`CUSTOM_CODE`].
     #[serde(default = "custom_code")]
     pub code: u16,
@@ -36,6 +40,10 @@ pub struct Scene {
     /// [`Scene::resolve`] turns it into `param` for a bulb count.
     #[serde(default)]
     pub effect: Option<EffectSpec>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn custom_code() -> u16 {
@@ -98,6 +106,7 @@ impl Scene {
         Ok(Scene {
             name: name.to_string(),
             category: "Custom".to_string(),
+            rotate: true,
             code: CUSTOM_CODE,
             scene_type: 2,
             param: base64::engine::general_purpose::STANDARD.encode(effect.encode()?),

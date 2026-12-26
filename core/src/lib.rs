@@ -7,6 +7,7 @@
 
 pub mod ble;
 pub mod board;
+pub mod calendar;
 pub mod effect;
 pub mod lan;
 pub mod night;

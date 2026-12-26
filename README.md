@@ -55,9 +55,24 @@ strand is 3 segments.
 `scenes.yaml` holds Govee's library for your model. `custom_scenes.yaml` holds
 your own scenes, which are searched first. It ships examples such as **Pong**
 (a red pair bouncing on green), **Candy Stripe** (3 red / 3 white scrolling)
-and **Middle Red** (static), plus a Christmas set to rotate at sunset:
-**Evergreen & Gold**, **Retro C9**, **Candle Glow**, **Winter Frost**,
-**Ruby & Gold**, **Tree Garland**, **Midnight Sleigh** and **Holly Drift**.
+and **Middle Red** (static), plus sets for the holidays:
+
+| Category | Evenings | Scenes |
+|---|---|---|
+| Christmas | Dec 1-30 | Evergreen & Gold, Retro C9, Candle Glow, Winter Frost, Ruby & Gold, Tree Garland, Midnight Sleigh, Holly Drift, Christmas Insanity 5 (a strobe, see below) |
+| New Year's | Dec 31 - Jan 1 | Midnight Toast |
+| Easter | Good Friday - Easter Sunday | Easter Pastels |
+| Memorial/Veterans Day | Memorial Day weekend, Nov 11 | Quiet Honor |
+| 4th of July | Jul 3-5 | Stars & Stripes |
+| Ukraine Independence Day | Aug 23-24 | Ukraine Free |
+| Fall Harvest | Sep 22 - Nov 30, around the others | Harvest Moon |
+| Thanksgiving | Monday - Sunday of its week | Thanksgiving Table |
+| Default | every other evening | Flag Lights |
+
+`calendar.yaml` holds those dates. To add a scene to a holiday, give it that
+`category:`. To add a holiday, add a line to `calendar.yaml` and at least one
+scene with its category. `rotate: false` keeps a scene out of the nightly pick.
+
 New schemes need no rebuild. Try one with `play`,
 then save it as a readable entry (`effect:` with pattern, move and speed) in
 `custom_scenes.yaml` and run it with `scene`. [docs/scenes.md](docs/scenes.md) explains every byte and which
@@ -71,7 +86,8 @@ instead. **Warning:** those flash 8-9 times a second, which can trigger
 seizures. Use them only where people read a warning sign before they can see the
 lights. The same warning goes for **Christmas Insanity**, 12 random layouts that
 strobe about 9 times a second in pure colours, with random sparkles in all of
-them on top; list them in `sunset_scene` for a new one each night. `./deploy-xmas.sh <user@host>` starts either on another Mac and takes
+them on top. Only number 5 is in the nightly pick; add `rotate: false` to it
+to leave strobes out altogether. `./deploy-xmas.sh <user@host>` starts either on another Mac and takes
 camera stills.
 
 ## Camera
@@ -108,10 +124,12 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
 - **Reassert:** with `reassert_minutes` > 0 it re-sends "on" that often during
   the night, so lights switched off by an app timer or a power blip come back.
   Set it to 0 to disable.
-- **Sunset scene:** `ble: sunset_scene:` plays a scene once each night after the
-  sunset "on" (so only with `on_at_sunset` on). Give a list instead of one name
-  to rotate: each night picks one at random, never the same as the night before
-  (`last_scene_file:` remembers it across restarts). If Bluetooth is busy it retries. Restarts and reasserts don't
+- **Sunset scene:** with `ble: calendar_file:` it plays a scene from the evening's
+  category (see [Scenes](#scenes)) once each night after the sunset "on" (so only
+  with `on_at_sunset` on). It picks one at random, never the same as the night
+  before if the category has others (`last_scene_file:` remembers it across
+  restarts). `status` shows tonight's category and the next one. To ignore the
+  date, use `sunset_scene:` instead, with one scene or a list. If Bluetooth is busy it retries. Restarts and reasserts don't
   replay it, so a scene you pick by hand stays until the next sunset.
 - **State log:** with a `ble:` section it reads state over Bluetooth every
   `poll_minutes` and logs each change to `~/Library/Logs/govee-ctl.log`.

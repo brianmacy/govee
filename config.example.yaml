@@ -62,6 +62,9 @@ ble:
   # one at random each night, never last night's again, e.g.
   #   sunset_scene: ["Evergreen & Gold", "Retro C9", "Winter Frost"]
   sunset_scene: Pong
+  # Or let the date choose: calendar.yaml maps evenings to scene categories, and
+  # one of that category plays. Use this instead of sunset_scene, not with it.
+  # calendar_file: calendar.yaml
   # Where the daemon notes the scene it last played at sunset, so a restart
   # doesn't make it repeat one.
   last_scene_file: last_scene.yaml

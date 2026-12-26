@@ -1,0 +1,21 @@
+# Which category of scenes plays on which evenings. The first line whose dates
+# match wins; any other evening gets `default`. A category's scenes are those in
+# custom_scenes.yaml with that `category:` (less any with `rotate: false`).
+#
+# A night belongs to the evening it starts, so "to: 12-30" ends at sunrise on
+# the 31st. Leave out `to` for a single evening. Days are written as
+#   MM-DD                    12-01
+#   easter                   (Western)
+#   <1st-5th|last> <weekday> of MM    4th thu of 11
+# with +N or -N days after any of them, e.g. easter-2.
+default: "Default"
+days:
+  - {category: "New Year's", from: 12-31, to: 01-01}
+  - {category: "Christmas", from: 12-01, to: 12-30}
+  - {category: "Easter", from: easter-2, to: easter}
+  - {category: "Memorial/Veterans Day", from: last mon of 05-2, to: last mon of 05}
+  - {category: "4th of July", from: 07-03, to: 07-05}
+  - {category: "Ukraine Independence Day", from: 08-23, to: 08-24}
+  - {category: "Memorial/Veterans Day", from: 11-11}
+  - {category: "Thanksgiving", from: 4th thu of 11-3, to: 4th thu of 11+3}
+  - {category: "Fall Harvest", from: 09-22, to: 11-30}

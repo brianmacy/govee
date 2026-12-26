@@ -3,7 +3,9 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
+use chrono::NaiveDate;
+use govee_core::calendar::Calendar;
 use govee_core::schedule::Times;
 use serde::Deserialize;
 
@@ -90,12 +92,18 @@ pub struct BleConfig {
     /// night, never the same as the night before.
     #[serde(default, deserialize_with = "one_or_many")]
     pub sunset_scene: Vec<String>,
+    /// YAML file saying which category of scenes plays on which evenings (see
+    /// calendar.yaml), relative to the config. Use it instead of `sunset_scene`.
+    pub calendar_file: Option<PathBuf>,
     /// YAML file where the daemon keeps the last sunset scene it played, so a
     /// restart doesn't repeat it; relative to the config. Omit to forget it.
     pub last_scene_file: Option<PathBuf>,
     /// Scenes loaded from `scenes_file`.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
+    /// Loaded from `calendar_file`.
+    #[serde(skip)]
+    pub calendar: Option<Calendar>,
 }
 
 fn default_segments() -> usize {
@@ -113,9 +121,30 @@ impl BleConfig {
         find_scene(&self.scenes, target)
     }
 
-    /// Index in `sunset_scene` of the last one played, from `last_scene_file`.
-    /// None if nothing is saved yet or that scene is no longer listed.
-    pub fn last_scene(&self) -> Result<Option<usize>> {
+    /// Scenes to pick from for the night that starts on `evening`: the
+    /// calendar's category, else `sunset_scene`.
+    pub fn rotation(&self, evening: NaiveDate) -> Result<Vec<String>> {
+        match &self.calendar {
+            Some(c) => c.rotation(c.category(evening), &self.scenes),
+            None => Ok(self.sunset_scene.clone()),
+        }
+    }
+
+    /// Index in `rotation` of the last scene played; None if it isn't in there.
+    pub fn last_in(&self, rotation: &[String]) -> Result<Option<usize>> {
+        let Some(last) = self.last_scene()? else {
+            return Ok(None);
+        };
+        for (i, listed) in rotation.iter().enumerate() {
+            if self.scene(listed)?.name == last {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Name of the last sunset scene played, from `last_scene_file`.
+    pub fn last_scene(&self) -> Result<Option<String>> {
         let Some(path) = &self.last_scene_file else {
             return Ok(None);
         };
@@ -123,14 +152,9 @@ impl BleConfig {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             r => r.with_context(|| format!("reading {}", path.display()))?,
         };
-        let last: String = serde_yaml_ng::from_str(&text)
+        let last = serde_yaml_ng::from_str(&text)
             .with_context(|| format!("parsing {}", path.display()))?;
-        for (i, listed) in self.sunset_scene.iter().enumerate() {
-            if self.scene(listed)?.name == last {
-                return Ok(Some(i));
-            }
-        }
-        Ok(None)
+        Ok(Some(last))
     }
 
     /// Save `scene` to `last_scene_file`, if there is one.
@@ -230,6 +254,18 @@ impl Config {
             }
             for name in &b.sunset_scene {
                 b.scene(name).context("sunset_scene")?;
+            }
+            if let Some(file) = &b.calendar_file {
+                if !b.sunset_scene.is_empty() {
+                    bail!("set either calendar_file or sunset_scene, not both");
+                }
+                let calendar = Calendar::load(&dir.join(file))?;
+                for category in calendar.categories() {
+                    calendar
+                        .rotation(category, &b.scenes)
+                        .context("calendar_file")?;
+                }
+                b.calendar = Some(calendar);
             }
         }
         if let Some(c) = cfg.camera.as_mut() {

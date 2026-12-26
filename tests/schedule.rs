@@ -3,7 +3,7 @@ use std::path::Path;
 use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use govee_ctl::{Config, Scheduler, is_night, night_window, pick_scene, set_power};
+use govee_ctl::{BleConfig, Config, Scheduler, is_night, night_window, pick_scene, set_power};
 
 fn cfg() -> Config {
     Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml")).unwrap()
@@ -148,6 +148,41 @@ fn sunset_scene_takes_a_list() {
 }
 
 #[test]
+fn calendar_picks_the_rotation() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("calendar.yaml");
+    let line = format!("calendar_file: {}", file.display());
+    let b = load_with_sunset_scene(&line).unwrap().ble.unwrap();
+    let on = |d: &str| b.rotation(date(d)).unwrap();
+    let christmas = on("2026-12-30");
+    assert!(christmas.contains(&"Holly Drift".to_string()));
+    assert!(!christmas.contains(&"Christmas Insanity 1".to_string()));
+    assert_eq!(on("2026-12-31"), ["Midnight Toast"]);
+    assert_eq!(on("2027-01-02"), ["Flag Lights"]);
+
+    // Not both ways of choosing at once.
+    let both = format!("sunset_scene: Pong\n  {line}");
+    let e = format!("{:#}", load_with_sunset_scene(&both).unwrap_err());
+    assert!(
+        e.contains("calendar_file") && e.contains("sunset_scene"),
+        "{e}"
+    );
+}
+
+#[test]
+fn calendar_category_without_scenes_is_refused_at_start() {
+    let file = std::env::temp_dir().join(format!("govee-calendar-{}.yaml", std::process::id()));
+    std::fs::write(
+        &file,
+        "{default: Default, days: [{category: Halloween, from: 10-31}]}",
+    )
+    .unwrap();
+    let r = load_with_sunset_scene(&format!("calendar_file: {}", file.display()));
+    std::fs::remove_file(&file).unwrap();
+    let e = format!("{:#}", r.unwrap_err());
+    assert!(e.contains("Halloween"), "{e}");
+}
+
+#[test]
 fn pick_scene_never_repeats_last_night_and_covers_the_rest() {
     for last in 0..4 {
         let picks: Vec<usize> = (0..12).map(|r| pick_scene(4, Some(last), r)).collect();
@@ -182,12 +217,16 @@ fn last_scene_survives_a_restart() {
         .unwrap();
 
     let after = load("Pong, Holly Drift, Retro C9");
-    let last = after.last_scene().unwrap();
+    assert_eq!(after.last_scene().unwrap().as_deref(), Some("Holly Drift"));
+    let list = |b: &BleConfig| b.rotation(date("2026-12-06")).unwrap();
+    let last = after.last_in(&list(&after)).unwrap();
     assert_eq!(last, Some(1));
     assert!((0..9).all(|r| pick_scene(3, last, r) != 1));
     // Found by name after the list is reordered; ignored once dropped from it.
-    assert_eq!(load("Holly Drift, Pong").last_scene().unwrap(), Some(0));
-    assert_eq!(load("Pong, Retro C9").last_scene().unwrap(), None);
+    let b = load("Holly Drift, Pong");
+    assert_eq!(b.last_in(&list(&b)).unwrap(), Some(0));
+    let b = load("Pong, Retro C9");
+    assert_eq!(b.last_in(&list(&b)).unwrap(), None);
 
     std::fs::write(&file, "[not, a, name]").unwrap();
     assert!(after.last_scene().is_err());

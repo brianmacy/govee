@@ -18,8 +18,9 @@ touching the board.
 1. Time comes from the internet (SNTP). Sunset and sunrise are computed on the
    board from latitude and longitude, by the same code as today. The board works in
    UTC; `govee-ctl` shows times in the Mac's time zone.
-2. At sunset it picks a random scene from the rotation, never the last one
-   played, and uploads it over Bluetooth. Playing a scene also turns the lights
+2. At sunset the calendar gives the evening's category (Christmas, Easter, ...,
+   else the default), and it picks a random scene from that category, never the
+   last one played if there are others, and uploads it over Bluetooth. Playing a scene also turns the lights
    on, so they come on already showing it.
 3. If Bluetooth fails it keeps retrying until sunrise. After `fallback_minutes`
    (default 5) it also turns the lights on through the Wi-Fi LAN API, so the
@@ -77,10 +78,10 @@ cloud service is involved.
 |---|---|
 | `GET /api/status` | Tonight's scene and when it loaded, last error, next on and off, lights' state, signal strengths, free memory, uptime, version |
 | `GET /api/log` | Recent events, newest last (kept in memory) |
-| `GET /api/scenes` | Names of the stored scenes and the current rotation |
+| `GET /api/scenes` | Names and categories of the stored scenes, and tonight's rotation |
 | `PUT /api/scenes/<name>` | Save a scene: the same YAML entry as `custom_scenes.yaml` |
-| `DELETE /api/scenes/<name>` | Remove a scene; refused while it is in the rotation |
-| `PUT /api/rotation` | Replace the list of scenes to pick from (yours or Govee's); every name must exist |
+| `DELETE /api/scenes/<name>` | Remove a scene; refused if it is the last one of a category the calendar uses |
+| `GET`, `PUT /api/calendar` | Which category plays on which evenings, as in `calendar.yaml`; every category needs a scene |
 | `POST /api/play` | Play a stored scene, or an unsaved one to try it out |
 | `POST /api/power` | Lights on or off |
 | `POST /api/brightness` | 1-100 |
@@ -93,7 +94,7 @@ changes. Changes are stored before the reply is sent. `play`, `power` and
 `brightness` reply once the lights have confirmed, or with the Bluetooth error.
 
 On the Mac: `govee-ctl board status`, `log`, `scenes`, `push <name>`,
-`remove <name>`, `rotation <name>...`, `play <name>`, `on`, `off`,
+`remove <name>`, `calendar [<file>]`, `play <name>`, `on`, `off`,
 `bright <1-100>`, `update <file>` and `setup`.
 
 **Firmware updates** go to a second program slot. The board starts the new
