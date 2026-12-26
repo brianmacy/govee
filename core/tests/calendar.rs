@@ -28,6 +28,7 @@ fn our_calendar_gives_each_holiday_its_days() {
         ("Memorial/Veterans Day", "2027-05-29", "2027-05-31"),
         ("4th of July", "2027-07-03", "2027-07-05"),
         ("Ukraine Independence Day", "2027-08-23", "2027-08-24"),
+        ("Fall Harvest", "2027-09-22", "2027-10-31"),
         ("Memorial/Veterans Day", "2027-11-11", "2027-11-11"),
         ("Thanksgiving", "2027-11-22", "2027-11-28"),
     ] {
@@ -38,17 +39,14 @@ fn our_calendar_gives_each_holiday_its_days() {
         assert_ne!(c.category(first - Duration::days(1)), category);
         assert_ne!(c.category(last + Duration::days(1)), category);
     }
-    // Fall Harvest runs until December, round Veterans Day and Thanksgiving.
     for d in [
-        "2027-09-22",
-        "2027-10-31",
+        "2027-01-02",
+        "2027-02-14",
+        "2027-06-15",
         "2027-11-10",
         "2027-11-12",
         "2027-11-30",
     ] {
-        assert_eq!(c.category(date(d)), "Fall Harvest", "{d}");
-    }
-    for d in ["2027-01-02", "2027-02-14", "2027-06-15", "2027-09-21"] {
         assert_eq!(c.category(date(d)), "Default", "{d}");
     }
 }
