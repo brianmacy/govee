@@ -40,6 +40,7 @@ binary:
 Then run `govee-ctl config.yaml scene "Candy Stripe"`, or set it as
 `sunset_scene:`. A `category:` from `calendar.yaml` puts it in that holiday's
 nightly pick, unless it also has `rotate: false`. `code` (default 11312) and `type` (default 2) can be left out.
+A misspelled field is an error.
 The entry is built for the configured bulb count when it loads, so it still fits
 after you add strands, as long as the pattern's period divides the new count.
 `govee-ctl config.yaml state` shows what's playing and the configured bulb

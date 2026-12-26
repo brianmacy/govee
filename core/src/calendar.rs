@@ -159,7 +159,12 @@ impl Calendar {
     pub fn load(path: &Path) -> Result<Self> {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        serde_yaml_ng::from_str(&text).with_context(|| format!("parsing {}", path.display()))
+        Self::parse(&text).with_context(|| format!("parsing {}", path.display()))
+    }
+
+    /// Read a calendar file's text.
+    pub fn parse(text: &str) -> Result<Self> {
+        Ok(serde_yaml_ng::from_str(text)?)
     }
 
     /// The category for the night that starts on the evening of `date`.

@@ -3,8 +3,27 @@
 use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
+
+use crate::board::Settings;
+use crate::calendar::Calendar;
+use crate::scene::Scene;
+
+/// The longest request body the board reads, updates excepted.
+pub const MAX_BODY: usize = 16 * 1024;
+
+/// Where scenes are, each under its name.
+const SCENES: &str = "/api/scenes/";
+
+/// What a scene's name keeps as it is in a URL.
+const NAME: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
 
 /// How many events the board keeps.
 const LOG_LENGTH: usize = 100;
@@ -94,4 +113,175 @@ impl EventLog {
     pub fn entries(&self) -> Vec<LogEntry> {
         self.0.iter().cloned().collect()
     }
+}
+
+/// A scene to play.
+#[derive(Debug, PartialEq)]
+pub enum Play {
+    /// One the board has, by name.
+    Stored(String),
+    /// One in the request, to try out; not yet checked against the bulb count.
+    Unsaved(Box<Scene>),
+}
+
+/// What a request asks for. Updates are not in here: they are too long to read
+/// into memory.
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    /// The board's state.
+    Status,
+    /// Recent events.
+    Log,
+    /// The list of scenes.
+    Scenes,
+    /// Save a scene.
+    PutScene {
+        /// Name in the URL.
+        name: String,
+        /// Its entry, not yet checked.
+        yaml: String,
+    },
+    /// Remove a scene.
+    DeleteScene(String),
+    /// The calendar's text.
+    GetCalendar,
+    /// Replace the calendar; whether its categories have scenes isn't checked yet.
+    PutCalendar(String),
+    /// Play a scene now.
+    Play(Play),
+    /// Lights on or off.
+    Power(bool),
+    /// Brightness, 1-100.
+    Brightness(u8),
+    /// The settings.
+    GetSettings,
+    /// Replace the settings.
+    PutSettings(Settings),
+}
+
+/// Why a request is not carried out; sent as `{"error": reason}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusal {
+    /// HTTP status.
+    pub status: u16,
+    /// For the person who asked.
+    pub reason: String,
+}
+
+impl Refusal {
+    /// A refusal with this HTTP status.
+    pub fn new(status: u16, reason: impl Into<String>) -> Self {
+        Refusal {
+            status,
+            reason: reason.into(),
+        }
+    }
+
+    /// The request itself is wrong (400).
+    pub fn bad(error: impl Into<anyhow::Error>) -> Self {
+        Self::new(400, format!("{:#}", error.into()))
+    }
+}
+
+/// The path of the scene called `name`.
+pub fn scene_path(name: &str) -> String {
+    format!("{SCENES}{}", utf8_percent_encode(name, NAME))
+}
+
+/// The scene name in the last part of a path.
+fn scene_name(encoded: &str) -> Result<String, Refusal> {
+    let bad = || Refusal::new(400, format!("{encoded:?} is not a scene name in URL form"));
+    // The decoder would let a stray % through.
+    let escapes_ok = encoded
+        .split('%')
+        .skip(1)
+        .all(|rest| rest.len() >= 2 && rest.bytes().take(2).all(|b| b.is_ascii_hexdigit()));
+    if encoded.is_empty() || encoded.contains('/') || !escapes_ok {
+        return Err(bad());
+    }
+    let name = percent_decode_str(encoded).decode_utf8();
+    name.map(|n| n.into_owned()).map_err(|_| bad())
+}
+
+fn parse<T: DeserializeOwned>(text: &str) -> Result<T, Refusal> {
+    serde_yaml_ng::from_str(text).map_err(Refusal::bad)
+}
+
+fn play(text: &str) -> Result<Play, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Stored {
+        scene: String,
+    }
+    let value: serde_yaml_ng::Value = parse(text)?;
+    if value.get("scene").is_some() {
+        Ok(Play::Stored(parse::<Stored>(text)?.scene))
+    } else {
+        Ok(Play::Unsaved(Box::new(parse(text)?)))
+    }
+}
+
+/// What an authorized request asks for, or why it makes no sense.
+pub fn command(method: &str, path: &str, body: &[u8]) -> Result<Command, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Power {
+        on: bool,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Brightness {
+        brightness: u8,
+    }
+    let text = || {
+        std::str::from_utf8(body).map_err(|_| Refusal::new(400, "the request is not UTF-8 text"))
+    };
+    if let Some(name) = path.strip_prefix(SCENES) {
+        let name = scene_name(name)?;
+        return match method {
+            "PUT" => Ok(Command::PutScene {
+                name,
+                yaml: text()?.to_string(),
+            }),
+            "DELETE" => Ok(Command::DeleteScene(name)),
+            _ => Err(wrong_method(method, path)),
+        };
+    }
+    match (path, method) {
+        ("/api/status", "GET") => Ok(Command::Status),
+        ("/api/log", "GET") => Ok(Command::Log),
+        ("/api/scenes", "GET") => Ok(Command::Scenes),
+        ("/api/calendar", "GET") => Ok(Command::GetCalendar),
+        ("/api/calendar", "PUT") => {
+            let text = text()?;
+            Calendar::parse(text).map_err(Refusal::bad)?;
+            Ok(Command::PutCalendar(text.to_string()))
+        }
+        ("/api/play", "POST") => Ok(Command::Play(play(text()?)?)),
+        ("/api/power", "POST") => Ok(Command::Power(parse::<Power>(text()?)?.on)),
+        ("/api/brightness", "POST") => {
+            let Brightness { brightness } = parse(text()?)?;
+            if !(1..=100).contains(&brightness) {
+                let reason = format!("brightness must be 1-100, got {brightness}");
+                return Err(Refusal::new(400, reason));
+            }
+            Ok(Command::Brightness(brightness))
+        }
+        ("/api/settings", "GET") => Ok(Command::GetSettings),
+        ("/api/settings", "PUT") => {
+            let settings: Settings = parse(text()?)?;
+            settings.check().map_err(Refusal::bad)?;
+            Ok(Command::PutSettings(settings))
+        }
+        (
+            "/api/status" | "/api/log" | "/api/scenes" | "/api/calendar" | "/api/play"
+            | "/api/power" | "/api/brightness" | "/api/settings",
+            _,
+        ) => Err(wrong_method(method, path)),
+        _ => Err(Refusal::new(404, format!("no such path: {path}"))),
+    }
+}
+
+fn wrong_method(method: &str, path: &str) -> Refusal {
+    Refusal::new(405, format!("{path} doesn't take {method}"))
 }

@@ -13,7 +13,8 @@ use serde::Deserialize;
 use crate::effect::{self, CUSTOM_CODE, Effect, EffectSpec};
 
 /// A scene: Govee's (from the library) or your own.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scene {
     /// Name to select it by (case-insensitive).
     pub name: String,
@@ -89,6 +90,19 @@ pub fn load_scenes(path: &Path) -> Result<Vec<Scene>> {
     Ok(serde_yaml_ng::from_str::<SceneFile>(&text)
         .with_context(|| format!("parsing {}", path.display()))?
         .scenes)
+}
+
+/// The entries of a scene file's text, each as YAML by itself.
+pub fn entries(text: &str) -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct File {
+        scenes: Vec<serde_yaml_ng::Value>,
+    }
+    let file: File = serde_yaml_ng::from_str(text).context("not a scene file")?;
+    file.scenes
+        .iter()
+        .map(|entry| Ok(serde_yaml_ng::to_string(entry)?))
+        .collect()
 }
 
 /// The scene named `target` (case-insensitive) or with code `target`; the first match.

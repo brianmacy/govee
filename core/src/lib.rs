@@ -14,3 +14,4 @@ pub mod lan;
 pub mod night;
 pub mod scene;
 pub mod schedule;
+pub mod store;
