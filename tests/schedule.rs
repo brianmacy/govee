@@ -3,6 +3,9 @@ use std::path::Path;
 use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+mod common;
+
+use common::load_with_sunset_scene;
 use govee_ctl::{BleConfig, Config, Scheduler, is_night, night_window, pick_scene, set_power};
 
 fn cfg() -> Config {
@@ -100,33 +103,6 @@ fn sunset_scene_due_only_at_sunset() {
     s.step(true, m(40), 10); // next sunset
     s.step(false, m(50), 10); // unplayed by sunrise: dropped
     assert!(!s.scene_due());
-}
-
-/// Loads the test config with its `sunset_scene` line swapped for `line`.
-fn load_with_sunset_scene(line: &str) -> anyhow::Result<Config> {
-    let dir = std::env::temp_dir().join(format!(
-        "govee-ctl-test-{}-{}",
-        std::process::id(),
-        line.len()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let text = std::fs::read_to_string(base.join("config.yaml"))
-        .unwrap()
-        .replace("sunset_scene: Pong", line)
-        .replace(
-            "scenes_file: scenes.yaml",
-            &format!("scenes_file: {}", base.join("scenes.yaml").display()),
-        )
-        .replace(
-            "../../custom_scenes.yaml",
-            &base.join("../../custom_scenes.yaml").display().to_string(),
-        );
-    let path = dir.join("config.yaml");
-    std::fs::write(&path, text).unwrap();
-    let cfg = Config::load(&path);
-    std::fs::remove_dir_all(&dir).unwrap();
-    cfg
 }
 
 #[test]

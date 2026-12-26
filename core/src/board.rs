@@ -110,3 +110,35 @@ impl Settings {
         self.segments * BULBS_PER_SEGMENT
     }
 }
+
+/// What must stay private. `Debug` shows none of it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Secrets {
+    /// The Wi-Fi network's name.
+    pub wifi_ssid: String,
+    /// The Wi-Fi password.
+    pub wifi_password: String,
+    /// What every API request must carry.
+    pub token: String,
+    /// The board's certificate (PEM).
+    pub certificate: String,
+    /// The certificate's private key (PEM).
+    pub key: String,
+}
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secrets")
+    }
+}
+
+/// Everything a new board is given over USB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Setup {
+    /// Wi-Fi login, token and certificate.
+    pub secrets: Secrets,
+    /// First settings; the API changes them later.
+    pub settings: Settings,
+    /// The text of `calendar.yaml`.
+    pub calendar: String,
+}

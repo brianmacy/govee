@@ -14,7 +14,9 @@ use govee_ctl::{
 };
 use tokio::runtime::Runtime;
 
-const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>|ptz [status|home|move <dpan> <dtilt>|goto <pan> <tilt>]]
+mod board_cmd;
+
+const USAGE: &str = "usage: govee-ctl <config.yaml> [run|status|state|on|off|bright <1-100>|color <all|strand|a-b> <r> <g> <b>|scene <name|code> [speed]|scenes|play <effect>|snapshot <out.jpg>|ptz [status|home|move <dpan> <dtilt>|goto <pan> <tilt>]|board setup [folder]]
        govee-ctl make-scene <name> --bulbs <n> <effect>
 effect: --pattern <RRGGBB[*n],..> [--set <i>=<RRGGBB>].. [--move <name|flags>] [--speed <0-255>]
         move names: static scroll bounce scroll-reverse enter-exit wipe enter-exit-reverse";
@@ -120,6 +122,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         "ptz" => ptz(&cfg, &args[2..]),
+        "board" => board_cmd::run(&cfg, &args[2..]),
         "on" => set_power(&sock, &cfg, true),
         "off" => set_power(&sock, &cfg, false),
         _ => bail!(USAGE),

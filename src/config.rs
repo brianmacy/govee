@@ -48,6 +48,22 @@ pub struct Config {
     pub ble: Option<BleConfig>,
     /// Optional camera aimed at the lights.
     pub camera: Option<CameraConfig>,
+    /// Optional ESP32 board that runs the lights by itself.
+    pub board: Option<BoardConfig>,
+}
+
+/// The config's `board:` section.
+#[derive(Debug, Deserialize)]
+pub struct BoardConfig {
+    /// The board's Wi-Fi login, token and certificate; `~/` is the home folder,
+    /// other relative paths are relative to the config.
+    pub credentials_file: PathBuf,
+    /// Without Bluetooth for this long, the board turns the lights on over Wi-Fi.
+    #[serde(default = "default_fallback_minutes")]
+    pub fallback_minutes: i64,
+    /// How often the board checks at night that the lights are still on (0 = never).
+    #[serde(default = "default_board_reassert")]
+    pub reassert_minutes: i64,
 }
 
 /// The config's `camera:` section.
@@ -212,6 +228,14 @@ fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D:
     })
 }
 
+fn default_fallback_minutes() -> i64 {
+    5
+}
+
+fn default_board_reassert() -> i64 {
+    10
+}
+
 fn default_true() -> bool {
     true
 }
@@ -255,11 +279,12 @@ impl Config {
             for name in &b.sunset_scene {
                 b.scene(name).context("sunset_scene")?;
             }
+            b.calendar_file = b.calendar_file.as_ref().map(|f| dir.join(f));
             if let Some(file) = &b.calendar_file {
                 if !b.sunset_scene.is_empty() {
                     bail!("set either calendar_file or sunset_scene, not both");
                 }
-                let calendar = Calendar::load(&dir.join(file))?;
+                let calendar = Calendar::load(file)?;
                 for category in calendar.categories() {
                     calendar
                         .rotation(category, &b.scenes)
@@ -272,6 +297,10 @@ impl Config {
             let dir = path.parent().unwrap_or(Path::new("."));
             c.credentials_file = crate::camera::resolve_path(&c.credentials_file, dir);
         }
+        if let Some(b) = cfg.board.as_mut() {
+            let dir = path.parent().unwrap_or(Path::new("."));
+            b.credentials_file = crate::camera::resolve_path(&b.credentials_file, dir);
+        }
         cfg.times().coords()?;
         if cfg.devices.is_empty() {
             return Err(anyhow!("config lists no devices"));
@@ -282,6 +311,13 @@ impl Config {
             return Err(anyhow!("brightness must be 1-100, got {b}"));
         }
         Ok(cfg)
+    }
+
+    /// The `board:` section, or an error if there is none.
+    pub fn board(&self) -> Result<&BoardConfig> {
+        self.board
+            .as_ref()
+            .ok_or_else(|| anyhow!("no board section in config"))
     }
 
     /// The location and offsets the schedule needs.

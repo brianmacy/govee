@@ -7,12 +7,14 @@
 //! - [`scene`]: scene files (Govee's library and your own).
 //! - [`camera`]: still frames from an RTSP camera pointed at the lights.
 //! - [`onvif`]: pan/tilt for ONVIF cameras.
+//! - [`board`]: credentials and setup for the ESP32 board that can replace the daemon.
 //! - [`config`] and [`schedule`]: the govee-ctl daemon's config and sunset/sunrise logic.
 //!
 //! Protocol documentation lives in `docs/` in the repository.
 #![warn(missing_docs)]
 
 pub mod ble;
+pub mod board;
 pub mod camera;
 pub mod config;
 pub mod onvif;

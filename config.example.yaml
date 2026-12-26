@@ -42,6 +42,13 @@ camera:
   # Find it with `ptz move` and `snapshot`, then copy `ptz status` here.
   # home: {pan: 0.0, tilt: 0.0}
 
+# An ESP32-C6 board that runs the lights by itself. `board setup` creates its
+# credentials file; you type your Wi-Fi name and password into it.
+# board:
+#   credentials_file: ~/.config/govee/board.yaml
+#   fallback_minutes: 5    # without Bluetooth this long, light them over Wi-Fi
+#   reassert_minutes: 10   # check at night that they are still on; 0 = never
+
 # Bluetooth state monitoring (works with the macOS firewall blocking
 # incoming connections). Remove this section to disable.
 ble:
