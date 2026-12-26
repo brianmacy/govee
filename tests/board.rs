@@ -2,13 +2,18 @@
 
 mod common;
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use common::{load_with_sunset_scene, temp_dir};
 use govee_core::board::Setup;
 use govee_ctl::Config;
-use govee_ctl::board::{Credentials, setup_from, write_nvs_input};
+use govee_ctl::board::{Client, Credentials, setup_from, write_nvs_input};
 
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -176,7 +181,14 @@ fn setup_comes_from_the_config() {
 fn secrets_do_not_show() {
     let dir = temp_dir("board-debug");
     let (cfg, c) = ready(&dir);
-    let shown = format!("{c:?} {:?} {:?}", c.secrets, setup_from(&cfg, &c).unwrap());
+    let mut c = c;
+    c.address = "192.168.1.60".into();
+    let shown = format!(
+        "{c:?} {:?} {:?} {:?}",
+        c.secrets,
+        setup_from(&cfg, &c).unwrap(),
+        Client::new(&c).unwrap()
+    );
     let s = &c.secrets;
     for secret in [
         &s.wifi_ssid,
@@ -210,4 +222,148 @@ fn nvs_input_lists_one_blob() {
     assert_eq!(back.secrets.key, c.secrets.key);
     assert_eq!(back.calendar, setup.calendar);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A real TLS server that answers one request with `reply`. Returns its address
+/// and, once done, what it received.
+fn serve(c: &Credentials, reply: &str) -> (String, JoinHandle<String>) {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+    let certificate = CertificateDer::from_pem_slice(c.secrets.certificate.as_bytes()).unwrap();
+    let key = PrivateKeyDer::from_pem_slice(c.secrets.key.as_bytes()).unwrap();
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![certificate], key)
+    .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let reply = reply.to_string();
+    let thread = std::thread::spawn(move || {
+        let (tcp, _) = listener.accept().unwrap();
+        tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let connection = rustls::ServerConnection::new(Arc::new(config)).unwrap();
+        let mut tls = rustls::StreamOwned::new(connection, tcp);
+        let (mut got, mut buf) = (String::new(), [0u8; 1024]);
+        // The tests' bodies end in a full stop.
+        while !got.ends_with("\r\n\r\n") && !got.ends_with('.') {
+            match tls.read(&mut buf) {
+                Ok(n) if n > 0 => got += std::str::from_utf8(&buf[..n]).unwrap(),
+                _ => return got,
+            }
+        }
+        tls.write_all(reply.as_bytes()).unwrap();
+        tls.flush().unwrap();
+        // Stay connected, as the board does: the client must not wait for the end.
+        let _ = tls.read(&mut buf);
+        got
+    });
+    (address, thread)
+}
+
+fn http(status: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// New credentials for a board at `address`.
+fn credentials(name: &str) -> Credentials {
+    let dir = temp_dir(name);
+    let c = Credentials::create_or_complete(&dir.join("board.yaml")).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    c
+}
+
+const WAIT: Duration = Duration::from_secs(5);
+
+#[test]
+fn client_sends_token_and_reads_json() {
+    let mut c = credentials("client-ok");
+    let (address, server) = serve(&c, &http("200 OK", r#"{"saved":"A & B"}"#));
+    c.address = address;
+    let started = Instant::now();
+    let reply =
+        Client::new(&c)
+            .unwrap()
+            .send("PUT", "/api/scenes/A%20%26%20B", b"name: A & B.", WAIT);
+    assert_eq!(reply.unwrap()["saved"], "A & B");
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "waited for the connection to end"
+    );
+    let got = server.join().unwrap();
+    assert!(
+        got.starts_with("PUT /api/scenes/A%20%26%20B HTTP/1.1\r\n"),
+        "{got}"
+    );
+    assert!(got.contains(&format!(
+        "\r\nAuthorization: Bearer {}\r\n",
+        c.secrets.token
+    )));
+    assert!(
+        got.ends_with("\r\nContent-Length: 12\r\n\r\nname: A & B."),
+        "{got}"
+    );
+}
+
+#[test]
+fn client_accepts_only_its_certificate() {
+    // The same name in the certificate, but another key.
+    let (mut c, other) = (credentials("client-pin"), credentials("client-other"));
+    let (address, server) = serve(&other, &http("200 OK", "{}"));
+    c.address = address;
+    let e = Client::new(&c)
+        .unwrap()
+        .send("GET", "/api/status", b"", WAIT)
+        .unwrap_err();
+    assert!(format!("{e:#}").contains("certificate"), "{e:#}");
+    assert_eq!(server.join().unwrap(), "", "it saw the request");
+}
+
+#[test]
+fn client_shows_the_boards_reason() {
+    for (reply, expected) in [
+        (
+            http("400 Bad Request", r#"{"error":"no scene \"X\""}"#),
+            "no scene \"X\"",
+        ),
+        (http("401 Unauthorized", ""), "token"),
+        (http("500 Internal Server Error", "oops"), "500"),
+    ] {
+        let mut c = credentials("client-reason");
+        let (address, server) = serve(&c, &reply);
+        c.address = address;
+        let e = Client::new(&c)
+            .unwrap()
+            .send("GET", "/api/status", b"", WAIT)
+            .unwrap_err();
+        let e = format!("{e:#}");
+        assert!(e.contains(expected) && !e.contains(&c.secrets.token), "{e}");
+        server.join().unwrap();
+    }
+}
+
+#[test]
+fn client_times_out() {
+    let mut c = credentials("client-silent");
+    // Accepts the connection (the system does) and never says a word.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    c.address = listener.local_addr().unwrap().to_string();
+    let started = Instant::now();
+    let r = Client::new(&c)
+        .unwrap()
+        .send("GET", "/api/status", b"", Duration::from_secs(1));
+    assert!(format!("{:#}", r.unwrap_err()).contains("no answer"));
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn client_needs_an_address() {
+    let e = Client::new(&credentials("client-address")).unwrap_err();
+    assert!(e.to_string().contains("address"), "{e}");
 }

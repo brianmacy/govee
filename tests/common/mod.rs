@@ -2,6 +2,7 @@
 #![allow(dead_code)] // each test file uses only some of it
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use govee_ctl::Config;
 
@@ -12,12 +13,15 @@ pub fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// Numbers the folders, because tests run at the same time.
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+
 /// Loads the test config with its `sunset_scene` line swapped for `line`.
 pub fn load_with_sunset_scene(line: &str) -> anyhow::Result<Config> {
     let dir = std::env::temp_dir().join(format!(
         "govee-ctl-test-{}-{}",
         std::process::id(),
-        line.len()
+        COUNT.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");

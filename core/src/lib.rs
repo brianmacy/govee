@@ -5,6 +5,7 @@
 //! Protocol documentation lives in `docs/` in the repository.
 #![warn(missing_docs)]
 
+pub mod api;
 pub mod ble;
 pub mod board;
 pub mod calendar;

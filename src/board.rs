@@ -1,12 +1,22 @@
 //! The ESP32 light board, seen from the Mac: its credentials file and its setup.
 
 use std::fmt;
-use std::io::Write;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use govee_core::board::{Secrets, Settings, Setup};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::crypto::{
+    CryptoProvider, WebPkiSupportedAlgorithms, verify_tls12_signature, verify_tls13_signature,
+};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned};
 use serde::Deserialize;
 
 use crate::Config;
@@ -245,4 +255,202 @@ pub fn write_nvs_input(setup: &Setup, dir: &Path) -> Result<()> {
             yaml.display()
         ),
     )
+}
+
+/// The most a reply may hold.
+const MAX_REPLY: usize = 1024 * 1024;
+
+/// Accepts one certificate, compared byte for byte, and nothing else.
+#[derive(Debug)]
+struct Pinned {
+    certificate: CertificateDer<'static>,
+    algorithms: WebPkiSupportedAlgorithms,
+}
+
+impl ServerCertVerifier for Pinned {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        if *end_entity == self.certificate {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(rustls::CertificateError::ApplicationVerificationFailure.into())
+        }
+    }
+
+    // That the other side holds the certificate's key is still checked in full.
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(message, cert, dss, &self.algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(message, cert, dss, &self.algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.algorithms.supported_schemes()
+    }
+}
+
+/// Talks to the board: HTTPS that trusts only the board's own certificate.
+pub struct Client {
+    /// Host and port.
+    address: String,
+    token: String,
+    tls: Arc<ClientConfig>,
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Client")
+            .field("address", &self.address)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Client {
+    /// A client for the board these credentials belong to.
+    pub fn new(credentials: &Credentials) -> Result<Self> {
+        let address = credentials.address.trim();
+        if address.is_empty() {
+            bail!("the board's address is empty in the credentials file");
+        }
+        let certificate =
+            CertificateDer::from_pem_slice(credentials.secrets.certificate.as_bytes())
+                .map_err(|_| anyhow!("the certificate in the credentials file is not valid"))?;
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let tls = ClientConfig::builder_with_provider(provider.clone() as Arc<CryptoProvider>)
+            .with_safe_default_protocol_versions()?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Pinned {
+                certificate,
+                algorithms: provider.signature_verification_algorithms,
+            }))
+            .with_no_client_auth();
+        Ok(Client {
+            address: if address.contains(':') {
+                address.to_string()
+            } else {
+                format!("{address}:443")
+            },
+            token: credentials.secrets.token.clone(),
+            tls: Arc::new(tls),
+        })
+    }
+
+    /// Send one request and return the JSON reply, or the board's reason for
+    /// refusing it. Gives up after `timeout` in all.
+    pub fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        timeout: Duration,
+    ) -> Result<serde_json::Value> {
+        let (status, reply) = self
+            .exchange(method, path, body, Instant::now() + timeout)
+            .map_err(|e| match e.downcast_ref::<std::io::Error>() {
+                Some(io) if matches!(io.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    anyhow!("no answer in {} s", timeout.as_secs())
+                }
+                _ => e,
+            })
+            .with_context(|| format!("asking the board at {}", self.address))?;
+        let json = serde_json::from_slice::<serde_json::Value>(&reply);
+        match status {
+            200..=299 => json.context("the board's reply is not JSON"),
+            401 => bail!("the board refused the token in the credentials file"),
+            _ => match json.ok().as_ref().and_then(|j| j["error"].as_str()) {
+                Some(reason) => bail!("{reason}"),
+                None => bail!("the board answered with HTTP status {status}"),
+            },
+        }
+    }
+
+    /// The reply's status and body.
+    fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        deadline: Instant,
+    ) -> Result<(u16, Vec<u8>)> {
+        let left = || {
+            deadline
+                .checked_duration_since(Instant::now())
+                .filter(|d| !d.is_zero())
+                .ok_or(std::io::Error::from(ErrorKind::TimedOut))
+        };
+        let address = self
+            .address
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| anyhow!("no such host"))?;
+        let tcp = TcpStream::connect_timeout(&address, left()?)?;
+        tcp.set_read_timeout(Some(left()?))?;
+        tcp.set_write_timeout(Some(left()?))?;
+        let name = ServerName::try_from(CERTIFICATE_NAME)?;
+        let mut tls = StreamOwned::new(ClientConnection::new(self.tls.clone(), name)?, tcp);
+        let head = format!(
+            "{method} {path} HTTP/1.1\r\nHost: {CERTIFICATE_NAME}\r\nAuthorization: Bearer {}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+            self.token,
+            body.len()
+        );
+        tls.write_all(head.as_bytes())?;
+        tls.write_all(body)?;
+        tls.flush()?;
+
+        let mut raw = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            if let Some((status, start, length)) = parse_head(&raw)? {
+                if raw.len() >= start + length {
+                    return Ok((status, raw[start..start + length].to_vec()));
+                }
+            } else if raw.len() > MAX_REPLY {
+                bail!("the reply is too long");
+            }
+            tls.sock.set_read_timeout(Some(left()?))?;
+            match tls.read(&mut buf)? {
+                0 => bail!("the board closed the connection early"),
+                n => raw.extend_from_slice(&buf[..n]),
+            }
+        }
+    }
+}
+
+/// Status, where the body starts and its length, once the head is complete.
+fn parse_head(raw: &[u8]) -> Result<Option<(u16, usize, usize)>> {
+    let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return Ok(None);
+    };
+    let head = std::str::from_utf8(&raw[..end]).context("the reply is not HTTP")?;
+    let mut lines = head.lines();
+    let status = lines
+        .next()
+        .and_then(|l| l.strip_prefix("HTTP/1.1 "))
+        .and_then(|l| l.split(' ').next()?.parse().ok())
+        .ok_or_else(|| anyhow!("the reply is not HTTP"))?;
+    let length = lines
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse().ok())
+        .filter(|n| *n <= MAX_REPLY)
+        .ok_or_else(|| anyhow!("the reply has no usable length"))?;
+    Ok(Some((status, end + 4, length)))
 }
