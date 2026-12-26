@@ -65,7 +65,7 @@ and **Middle Red** (static), plus sets for the holidays:
 | Memorial/Veterans Day | Memorial Day weekend, Nov 11 | Quiet Honor |
 | 4th of July | Jul 3-5 | Stars & Stripes |
 | Ukraine Independence Day | Aug 23-24 | Ukraine Free |
-| Fall Harvest | Sep 22 - Oct 31 | Harvest Moon |
+| Fall Harvest | Oct 30 - Nov 1 | Harvest Moon |
 | Thanksgiving | Monday - Sunday of its week | Thanksgiving Table |
 | Default | every other evening | Flag Lights |
 

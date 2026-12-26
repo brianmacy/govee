@@ -28,7 +28,7 @@ fn our_calendar_gives_each_holiday_its_days() {
         ("Memorial/Veterans Day", "2027-05-29", "2027-05-31"),
         ("4th of July", "2027-07-03", "2027-07-05"),
         ("Ukraine Independence Day", "2027-08-23", "2027-08-24"),
-        ("Fall Harvest", "2027-09-22", "2027-10-31"),
+        ("Fall Harvest", "2027-10-30", "2027-11-01"),
         ("Memorial/Veterans Day", "2027-11-11", "2027-11-11"),
         ("Thanksgiving", "2027-11-22", "2027-11-28"),
     ] {
@@ -43,6 +43,7 @@ fn our_calendar_gives_each_holiday_its_days() {
         "2027-01-02",
         "2027-02-14",
         "2027-06-15",
+        "2027-09-22",
         "2027-11-10",
         "2027-11-12",
         "2027-11-30",
