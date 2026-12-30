@@ -24,6 +24,7 @@ strip = "none"
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "now"] }
 esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }
+esp32-nimble = "0.14.0"
 govee-core = { path = "../core" }
 log = "0.4"
 serde = { version = "1.0.229", features = ["derive"] }

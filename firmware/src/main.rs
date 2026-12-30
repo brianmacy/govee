@@ -1,6 +1,8 @@
 //! Firmware for the ESP32-C6 light board. See `docs/superpowers/specs` for the design.
 
 mod board;
+mod lights;
+mod link;
 mod server;
 mod storage;
 mod update;
@@ -54,6 +56,8 @@ fn run() -> Result<()> {
     let mut wifi = wifi::Wifi::start(p.modem, &secrets)?;
     let _clock = EspSntp::new_default()?;
     let _server = server::start(&board, &secrets)?;
+    link::start()?;
+    lights::start(&board)?;
     let mut clock_set = false;
     loop {
         wifi.keep_up(&board)?;

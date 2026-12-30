@@ -22,6 +22,15 @@ const TRIAL: Duration = Duration::from_secs(10 * 60);
 /// Lets the reply reach the Mac before a restart.
 const REPLY_TIME: Duration = Duration::from_secs(1);
 
+/// What a version on trial has to show.
+#[derive(Clone, Copy)]
+pub enum Proof {
+    /// It answered a request with the right token, so it can be updated again.
+    Reached = 1,
+    /// It read the lights over Bluetooth.
+    Lights = 2,
+}
+
 /// At the start: note how an update went, and put a new version on trial.
 pub fn begin(board: &Arc<Board>) -> Result<()> {
     board.event(format!(
@@ -38,12 +47,13 @@ pub fn begin(board: &Arc<Board>) -> Result<()> {
     if EspOta::new()?.get_running_slot()?.state != SlotState::Unverified {
         return Ok(());
     }
-    board.on_trial.store(true, Ordering::SeqCst);
+    let all = Proof::Reached as u8 | Proof::Lights as u8;
+    board.unproven.store(all, Ordering::SeqCst);
     board.event("on trial");
     let board = board.clone();
     Builder::new().spawn(move || {
         sleep(TRIAL);
-        if board.on_trial.load(Ordering::SeqCst) {
+        if board.on_trial() {
             log::error!("the trial ran out; restarting into the old version");
             restart();
         }
@@ -51,14 +61,15 @@ pub fn begin(board: &Arc<Board>) -> Result<()> {
     Ok(())
 }
 
-/// Keep this version. Does nothing after the first time.
-pub fn proven(board: &Board) {
-    if !board.on_trial.load(Ordering::SeqCst) {
+/// Note that this version showed `proof`, and keep it once it has shown both.
+/// Does nothing when it is not on trial.
+pub fn proven(board: &Board, proof: Proof) {
+    let before = board.unproven.fetch_and(!(proof as u8), Ordering::SeqCst);
+    if before != proof as u8 {
         return;
     }
     let keep = || -> Result<()> {
         EspOta::new()?.mark_running_slot_valid()?;
-        board.on_trial.store(false, Ordering::SeqCst);
         board.storage().remove(UPDATE)
     };
     match keep() {
@@ -73,7 +84,7 @@ pub fn receive(
     board: &Board,
     request: &mut Request<&mut EspHttpConnection>,
 ) -> Result<String, Refusal> {
-    if board.on_trial.load(Ordering::SeqCst) {
+    if board.on_trial() {
         return Err(Refusal::new(409, "this version is still on trial"));
     }
     let size: usize = request

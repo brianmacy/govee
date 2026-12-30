@@ -13,7 +13,7 @@ use govee_core::board::Secrets;
 use serde::Serialize;
 
 use crate::board::Board;
-use crate::update;
+use crate::update::{self, Proof};
 
 type Http<'a, 'b> = Request<&'a mut EspHttpConnection<'b>>;
 
@@ -52,7 +52,7 @@ fn answer(board: &Arc<Board>, mut request: Http) -> Result<()> {
         (Method::Get, "/api/status") => {
             reply(request, 200, &board.status()?)?;
             // It can be reached and controlled, so it can also be updated again.
-            update::proven(board);
+            update::proven(board, Proof::Reached);
             Ok(())
         }
         (Method::Get, "/api/log") => reply(request, 200, &board.log()),

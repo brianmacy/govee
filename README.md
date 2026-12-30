@@ -152,7 +152,8 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
 ## ESP32 board (in progress)
 
 `firmware/` is for an ESP32-C6 board that will run the lights by itself. It can be
-set up, watched and updated over Wi-Fi; it doesn't control the lights yet. See
+set up, watched and updated over Wi-Fi, and it reads the lights; it doesn't control
+them yet. See
 [docs/board.md](docs/board.md).
 
 ## govee.py

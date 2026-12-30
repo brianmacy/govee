@@ -1,8 +1,8 @@
 # The ESP32 light board
 
 A Seeed Studio XIAO ESP32C6 near the lights, meant to run them by itself. So far
-its firmware joins Wi-Fi, keeps the time, answers over HTTPS and updates over
-Wi-Fi. It does not control the lights yet.
+its firmware joins Wi-Fi, keeps the time, reads the lights over Bluetooth, answers
+over HTTPS and updates over Wi-Fi. It does not control the lights yet.
 
 ## Set it up, once, over USB
 
@@ -19,11 +19,15 @@ toolchain in `firmware/rust-toolchain.toml` with `rust-src`.
 
 After that the board only needs power.
 
+**Where to put it:** close to the lights' controller, with Wi-Fi. `board status`
+shows both signals. Bluetooth at -50 dBm worked at almost every first try; at
+-80 dBm only about half the tries did, so each read is tried up to 12 times.
+
 ## Use it
 
 | Command | Does |
 |---|---|
-| `govee-ctl config.yaml board status` | Version, time, next night, signal, memory, last error |
+| `govee-ctl config.yaml board status` | Version, time, next night, the lights when last read, signals, memory, last error |
 | `govee-ctl config.yaml board log` | The latest 100 events since the start |
 | `govee-ctl config.yaml board update <file>` | Sends new firmware and sees it through its trial |
 
@@ -39,9 +43,10 @@ govee-ctl config.yaml board update firmware/target/riscv32imac-esp-espidf/releas
 ```
 
 The new version goes to the spare slot and starts on trial. It stays only once
-it is on Wi-Fi and has answered a request with the right token, which `board
-update` sends. If it crashes, loses power, or hasn't done so within 10 minutes,
-the board returns to the old version. A damaged, cut-off or wrong file is refused
+it has answered a request with the right token, which `board update` sends, and
+has read the lights over Bluetooth. If it crashes, loses power, or hasn't done
+both within 10 minutes, the board returns to the old version, so the lights'
+controller must have power during an update. A damaged, cut-off or wrong file is refused
 and nothing changes.
 
 The partition table, the bootloader and the credentials can only be changed over USB.
