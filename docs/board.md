@@ -7,6 +7,8 @@ and updates over Wi-Fi.
 It leaves the nights alone until you set `nightly: true`, because only one thing
 should run the lights. Stop the daemons on your computers first.
 
+A 3D-printable case is in [case/](../case/README.md).
+
 ## Set it up, once, over USB
 
 You need ESP-IDF's tools (the first build fetches them), `espflash`, and the Rust

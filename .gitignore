@@ -1,6 +1,8 @@
 /target
 /firmware/target
 /firmware/.embuild
+# Print files, made from case/xiao_case.py.
+/case/out
 # Your own settings (copy config.example.yaml).
 /config.yaml
 # The daemon's note of last night's scene.
