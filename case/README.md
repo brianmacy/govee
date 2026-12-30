@@ -1,7 +1,8 @@
 # Case for the light board
 
 A 3D-printed wall case for the Seeed Studio XIAO ESP32C6 (no header pins), about
-54 x 31 x 14 mm, for a sheltered place outdoors. It has not been printed yet.
+54 x 31 x 14 mm, for a sheltered place outdoors. Printed in PETG, the board and
+lid fit well.
 
 - **Board:** tuck the antenna end under the two lips, then lower the USB end into
   its slot. Unplug the cable and lift the USB end to take it out.
@@ -23,4 +24,5 @@ The scripts run with the `cad` command of the text-to-cad tools:
     cad model export <id> out/base.stl out/base.3mf --tolerance 0.02
 
 `out/` is not in git. Print in PETG with 0.2 mm layers; no supports are needed. On
-an Ender-5 S1 the base takes about 38 minutes and the lid about 32.
+an Ender-5 S1, both parts on one plate take about 1 hour 10 minutes with heating;
+separately, the base takes about 38 minutes and the lid about 32.
