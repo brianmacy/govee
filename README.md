@@ -149,6 +149,12 @@ Errors and logs show the URL as `rtsp://***@...`, never the credentials.
 - **Uninstall:** run `launchctl bootout gui/$(id -u)/com.github.govee-ctl`, then
   delete `~/Library/LaunchAgents/com.github.govee-ctl.plist`.
 
+## ESP32 board (in progress)
+
+`firmware/` is for an ESP32-C6 board that will run the lights by itself. It can be
+set up, watched and updated over Wi-Fi; it doesn't control the lights yet. See
+[docs/board.md](docs/board.md).
+
 ## govee.py
 
 A quick Python LAN tool (`scan`, `status`, `on`, `off`, `bright`, `color`).

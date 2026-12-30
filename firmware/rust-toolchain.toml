@@ -1,0 +1,4 @@
+# Newer nightlies fail to build the standard library for this chip.
+[toolchain]
+channel = "nightly-2026-06-30"
+components = ["rust-src", "rustfmt", "clippy"]

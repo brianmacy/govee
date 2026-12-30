@@ -418,11 +418,12 @@ impl Client {
         let mut raw = Vec::new();
         let mut buf = [0u8; 4096];
         loop {
-            if let Some((status, start, length)) = parse_head(&raw)? {
-                if raw.len() >= start + length {
-                    return Ok((status, raw[start..start + length].to_vec()));
-                }
-            } else if raw.len() > MAX_REPLY {
+            if let Some((status, start, body)) = parse_head(&raw)?
+                && let Some(body) = body.read(&raw[start..])?
+            {
+                return Ok((status, body));
+            }
+            if raw.len() > MAX_REPLY {
                 bail!("the reply is too long");
             }
             tls.sock.set_read_timeout(Some(left()?))?;
@@ -434,8 +435,51 @@ impl Client {
     }
 }
 
-/// Status, where the body starts and its length, once the head is complete.
-fn parse_head(raw: &[u8]) -> Result<Option<(u16, usize, usize)>> {
+/// How a reply says where its body ends.
+enum Body {
+    Length(usize),
+    Chunked,
+}
+
+impl Body {
+    /// The body in `raw`, once all of it is there.
+    fn read(&self, raw: &[u8]) -> Result<Option<Vec<u8>>> {
+        match self {
+            Body::Length(n) => Ok(raw.get(..*n).map(<[u8]>::to_vec)),
+            Body::Chunked => unchunk(raw),
+        }
+    }
+}
+
+/// Join the chunks in `raw`, once the last one is there.
+fn unchunk(mut raw: &[u8]) -> Result<Option<Vec<u8>>> {
+    let bad = || anyhow!("the reply's chunks are not valid HTTP");
+    let mut body = Vec::new();
+    while let Some(end) = raw.windows(2).position(|w| w == b"\r\n") {
+        let line = std::str::from_utf8(&raw[..end]).map_err(|_| bad())?;
+        let size = line.split(';').next().unwrap_or_default().trim();
+        let size = usize::from_str_radix(size, 16).map_err(|_| bad())?;
+        if size > MAX_REPLY {
+            return Err(bad());
+        }
+        let rest = &raw[end + 2..];
+        if rest.len() < size + 2 {
+            return Ok(None);
+        }
+        if &rest[size..size + 2] != b"\r\n" {
+            return Err(bad());
+        }
+        if size == 0 {
+            return Ok(Some(body));
+        }
+        body.extend_from_slice(&rest[..size]);
+        raw = &rest[size + 2..];
+    }
+    Ok(None)
+}
+
+/// Status, where the body starts and how it ends, once the head is complete.
+fn parse_head(raw: &[u8]) -> Result<Option<(u16, usize, Body)>> {
     let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
         return Ok(None);
     };
@@ -446,11 +490,21 @@ fn parse_head(raw: &[u8]) -> Result<Option<(u16, usize, usize)>> {
         .and_then(|l| l.strip_prefix("HTTP/1.1 "))
         .and_then(|l| l.split(' ').next()?.parse().ok())
         .ok_or_else(|| anyhow!("the reply is not HTTP"))?;
-    let length = lines
+    let body = lines
         .filter_map(|l| l.split_once(':'))
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.trim().parse().ok())
-        .filter(|n| *n <= MAX_REPLY)
+        .find_map(|(name, value)| {
+            let value = value.trim();
+            if name.eq_ignore_ascii_case("transfer-encoding") {
+                value
+                    .eq_ignore_ascii_case("chunked")
+                    .then_some(Body::Chunked)
+            } else if name.eq_ignore_ascii_case("content-length") {
+                let length = value.parse().ok().filter(|n| *n <= MAX_REPLY)?;
+                Some(Body::Length(length))
+            } else {
+                None
+            }
+        })
         .ok_or_else(|| anyhow!("the reply has no usable length"))?;
-    Ok(Some((status, end + 4, length)))
+    Ok(Some((status, end + 4, body)))
 }

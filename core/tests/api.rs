@@ -1,6 +1,10 @@
 //! The board's API, without a network.
 
-use govee_core::api::{Command, EventLog, Play, Refusal, authorized, command, scene_path};
+use std::time::Duration;
+
+use govee_core::api::{
+    Command, EventLog, Play, Refusal, Status, UpdateStep, authorized, command, scene_path,
+};
 
 const TOKEN: &str = "0123456789abcdef";
 
@@ -180,5 +184,46 @@ fn bad_bodies_are_400_with_a_reason() {
             "{path} {body}: {}",
             r.reason
         );
+    }
+}
+
+/// A board running from `slot`, up for `uptime_secs`.
+fn status(slot: &str, uptime_secs: u64, on_trial: bool) -> Status {
+    Status {
+        version: "0.1.0".into(),
+        slot: slot.into(),
+        on_trial,
+        uptime_secs,
+        clock: None,
+        category: None,
+        scene: None,
+        scene_loaded_at: None,
+        last_error: None,
+        next_on: None,
+        next_off: None,
+        lights: None,
+        wifi_dbm: None,
+        bluetooth_dbm: None,
+        free_memory: 0,
+        least_free_memory: 0,
+    }
+}
+
+#[test]
+fn an_update_is_followed_to_its_end() {
+    // However long the board was up before: 3 s is less than it takes to come back.
+    for up in [3, 500] {
+        let before = status("ota_0", up, false);
+        let step = |slot, uptime, on_trial, elapsed| {
+            let now = status(slot, uptime, on_trial);
+            UpdateStep::after(&before, "ota_1", &now, Duration::from_secs(elapsed))
+        };
+        // Still the old version, about to restart. Whole seconds may differ by one.
+        assert_eq!(step("ota_0", up + 8, false, 8), UpdateStep::Restarting);
+        assert_eq!(step("ota_0", up + 7, false, 8), UpdateStep::Restarting);
+        assert_eq!(step("ota_1", 4, true, 14), UpdateStep::OnTrial);
+        assert_eq!(step("ota_1", 30, false, 40), UpdateStep::Done);
+        // It restarted, and into the old version.
+        assert_eq!(step("ota_0", 9, false, 25), UpdateStep::WentBack);
     }
 }

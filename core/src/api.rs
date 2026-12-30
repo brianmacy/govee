@@ -1,6 +1,7 @@
 //! The rules of the board's HTTPS API: who may use it and what it answers.
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -40,6 +41,8 @@ pub fn authorized(token: &str, header: Option<&str>) -> bool {
 pub struct Status {
     /// Firmware version.
     pub version: String,
+    /// Which of the two program slots it runs from.
+    pub slot: String,
     /// A new version that hasn't proven itself yet.
     pub on_trial: bool,
     /// Seconds since the board started.
@@ -68,6 +71,39 @@ pub struct Status {
     pub free_memory: u32,
     /// The least there has been since the start.
     pub least_free_memory: u32,
+}
+
+/// How far a new version sent to the board has got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateStep {
+    /// The old version is still up, about to restart into the new one.
+    Restarting,
+    /// The new version runs but hasn't proven itself yet.
+    OnTrial,
+    /// The new version is there to stay.
+    Done,
+    /// The new version failed, and the board runs the old one again.
+    WentBack,
+}
+
+impl UpdateStep {
+    /// The step that `now` shows, for an update stored in `slot`. `before` is the
+    /// board's status from before it was sent, `elapsed` ago.
+    pub fn after(before: &Status, slot: &str, now: &Status, elapsed: Duration) -> Self {
+        if now.slot != slot {
+            // Without a restart the two uptimes differ by `elapsed`, give or take rounding.
+            let without_restart = before.uptime_secs + elapsed.as_secs();
+            if now.uptime_secs + 2 < without_restart {
+                Self::WentBack
+            } else {
+                Self::Restarting
+            }
+        } else if now.on_trial {
+            Self::OnTrial
+        } else {
+            Self::Done
+        }
+    }
 }
 
 /// The lights, as the board last saw them.

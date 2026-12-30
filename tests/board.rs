@@ -312,6 +312,33 @@ fn client_sends_token_and_reads_json() {
 }
 
 #[test]
+fn client_reads_a_reply_in_chunks() {
+    let mut c = credentials("board-chunks");
+    let chunked =
+        |body: &str| format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{body}");
+    let mut ask = |body: &str| {
+        let (address, board) = serve(&c, &chunked(body));
+        c.address = address;
+        let reply =
+            Client::new(&c)
+                .unwrap()
+                .send("GET", "/api/status", b"", Duration::from_secs(5));
+        board.join().unwrap();
+        reply
+    };
+    let reply = ask("8\r\n{\"on\": t\r\nA;x=1\r\nrue, \"n\":1\r\n1\r\n}\r\n0\r\n\r\n").unwrap();
+    assert_eq!(reply, serde_json::json!({"on": true, "n": 1}));
+    for broken in [
+        "zz\r\n{}\r\n0\r\n\r\n",
+        "2\r\n{}--0\r\n\r\n",
+        "ffffffffffffffff\r\n",
+    ] {
+        let e = format!("{:#}", ask(broken).unwrap_err());
+        assert!(e.contains("not valid HTTP"), "{broken:?}: {e}");
+    }
+}
+
+#[test]
 fn client_accepts_only_its_certificate() {
     // The same name in the certificate, but another key.
     let (mut c, other) = (credentials("client-pin"), credentials("client-other"));

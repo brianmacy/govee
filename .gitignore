@@ -1,4 +1,6 @@
 /target
+/firmware/target
+/firmware/.embuild
 # Your own settings (copy config.example.yaml).
 /config.yaml
 # The daemon's note of last night's scene.
