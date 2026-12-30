@@ -3,7 +3,10 @@ use std::path::Path;
 use std::time::Duration as StdDuration;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use govee_ctl::{Config, Scheduler, is_night, night_window, pick_scene, set_power};
+mod common;
+
+use common::load_with_sunset_scene;
+use govee_ctl::{BleConfig, Config, Scheduler, is_night, night_window, pick_scene, set_power};
 
 fn cfg() -> Config {
     Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml")).unwrap()
@@ -102,33 +105,6 @@ fn sunset_scene_due_only_at_sunset() {
     assert!(!s.scene_due());
 }
 
-/// Loads the test config with its `sunset_scene` line swapped for `line`.
-fn load_with_sunset_scene(line: &str) -> anyhow::Result<Config> {
-    let dir = std::env::temp_dir().join(format!(
-        "govee-ctl-test-{}-{}",
-        std::process::id(),
-        line.len()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let text = std::fs::read_to_string(base.join("config.yaml"))
-        .unwrap()
-        .replace("sunset_scene: Pong", line)
-        .replace(
-            "scenes_file: scenes.yaml",
-            &format!("scenes_file: {}", base.join("scenes.yaml").display()),
-        )
-        .replace(
-            "../../custom_scenes.yaml",
-            &base.join("../../custom_scenes.yaml").display().to_string(),
-        );
-    let path = dir.join("config.yaml");
-    std::fs::write(&path, text).unwrap();
-    let cfg = Config::load(&path);
-    std::fs::remove_dir_all(&dir).unwrap();
-    cfg
-}
-
 #[test]
 fn sunset_scene_must_exist() {
     assert_eq!(cfg().ble.unwrap().sunset_scene, ["Pong"]);
@@ -148,6 +124,41 @@ fn sunset_scene_takes_a_list() {
 }
 
 #[test]
+fn calendar_picks_the_rotation() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("calendar.yaml");
+    let line = format!("calendar_file: {}", file.display());
+    let b = load_with_sunset_scene(&line).unwrap().ble.unwrap();
+    let on = |d: &str| b.rotation(date(d)).unwrap();
+    let christmas = on("2026-12-30");
+    assert!(christmas.contains(&"Holly Drift".to_string()));
+    assert!(!christmas.contains(&"Christmas Insanity 1".to_string()));
+    assert_eq!(on("2026-12-31"), ["Midnight Toast"]);
+    assert_eq!(on("2027-01-02"), ["Flag Lights"]);
+
+    // Not both ways of choosing at once.
+    let both = format!("sunset_scene: Pong\n  {line}");
+    let e = format!("{:#}", load_with_sunset_scene(&both).unwrap_err());
+    assert!(
+        e.contains("calendar_file") && e.contains("sunset_scene"),
+        "{e}"
+    );
+}
+
+#[test]
+fn calendar_category_without_scenes_is_refused_at_start() {
+    let file = std::env::temp_dir().join(format!("govee-calendar-{}.yaml", std::process::id()));
+    std::fs::write(
+        &file,
+        "{default: Default, days: [{category: Halloween, from: 10-31}]}",
+    )
+    .unwrap();
+    let r = load_with_sunset_scene(&format!("calendar_file: {}", file.display()));
+    std::fs::remove_file(&file).unwrap();
+    let e = format!("{:#}", r.unwrap_err());
+    assert!(e.contains("Halloween"), "{e}");
+}
+
+#[test]
 fn pick_scene_never_repeats_last_night_and_covers_the_rest() {
     for last in 0..4 {
         let picks: Vec<usize> = (0..12).map(|r| pick_scene(4, Some(last), r)).collect();
@@ -162,6 +173,40 @@ fn pick_scene_never_repeats_last_night_and_covers_the_rest() {
     assert!((0..5).all(|r| pick_scene(1, Some(0), r) == 0));
     // A stale index (list shortened) is ignored.
     assert!((0..5).all(|r| pick_scene(2, Some(7), r) < 2));
+}
+
+/// A restarted daemon must still know last night's scene.
+#[test]
+fn last_scene_survives_a_restart() {
+    let file = std::env::temp_dir().join(format!("govee-last-scene-{}.yaml", std::process::id()));
+    let load = |list: &str| {
+        let line = format!(
+            "sunset_scene: [{list}]\n  last_scene_file: {}",
+            file.display()
+        );
+        load_with_sunset_scene(&line).unwrap().ble.unwrap()
+    };
+    let before = load("Pong, Holly Drift, Retro C9");
+    assert_eq!(before.last_scene().unwrap(), None); // first ever night
+    before
+        .save_last_scene(before.scene("holly drift").unwrap())
+        .unwrap();
+
+    let after = load("Pong, Holly Drift, Retro C9");
+    assert_eq!(after.last_scene().unwrap().as_deref(), Some("Holly Drift"));
+    let list = |b: &BleConfig| b.rotation(date("2026-12-06")).unwrap();
+    let last = after.last_in(&list(&after)).unwrap();
+    assert_eq!(last, Some(1));
+    assert!((0..9).all(|r| pick_scene(3, last, r) != 1));
+    // Found by name after the list is reordered; ignored once dropped from it.
+    let b = load("Holly Drift, Pong");
+    assert_eq!(b.last_in(&list(&b)).unwrap(), Some(0));
+    let b = load("Pong, Retro C9");
+    assert_eq!(b.last_in(&list(&b)).unwrap(), None);
+
+    std::fs::write(&file, "[not, a, name]").unwrap();
+    assert!(after.last_scene().is_err());
+    std::fs::remove_file(&file).unwrap();
 }
 
 #[test]
@@ -326,4 +371,29 @@ fn ble_retries_default_to_none_and_can_be_set() {
     assert_eq!(cfg().ble.unwrap().retries, 0);
     let c = load_with_sunset_scene("sunset_scene: Pong\n  retries: 10").unwrap();
     assert_eq!(c.ble.unwrap().retries, 10);
+}
+
+// What the Bluetooth reference data gives for 24 bulbs (as in core/tests/effect.rs).
+const CANDY_STRIPE_24: &str = "AV8AAAABAAH//wCAFBQBAAAY/wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA/////////////wAA/wAA/wAA////////////EADsAACAAA==";
+
+#[test]
+fn readable_effect_scene_builds_for_config_bulbs() {
+    // tests/data/config.yaml: 6 segments = 24 bulbs, loading custom_scenes.yaml.
+    let cfg = govee_ctl::Config::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/config.yaml"),
+    )
+    .unwrap();
+    let b = cfg.ble.as_ref().unwrap();
+    let s = b.scene("candy stripe").unwrap();
+    assert_eq!(
+        (s.code, s.scene_type, s.category.as_str()),
+        (11312, 2, "Custom")
+    );
+    assert_eq!(s.param, CANDY_STRIPE_24);
+
+    // The same spec scales: 36 bulbs gives 6 periods instead of 4.
+    let mut s = s.clone();
+    s.param.clear();
+    s.resolve(36).unwrap();
+    assert_eq!(s.effect().unwrap().layers[0].colors.len(), 36);
 }

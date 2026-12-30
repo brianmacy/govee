@@ -1,0 +1,38 @@
+[package]
+name = "govee-board"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Firmware for an ESP32-C6 that runs Govee lights by itself"
+
+[workspace]
+
+[[bin]]
+name = "govee-board"
+harness = false
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+
+# This toolchain's strip tool does not start on macOS.
+[profile.release.build-override]
+strip = "none"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "now"] }
+esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }
+esp32-nimble = "0.14.0"
+govee-core = { path = "../core" }
+log = "0.4"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.156"
+serde_yaml_ng = "0.10.0"
+
+[build-dependencies]
+anyhow = "1.0.105"
+embuild = "0.33.8"
+govee-core = { path = "../core" }
+serde_yaml_ng = "0.10.0"

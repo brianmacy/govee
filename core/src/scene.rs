@@ -6,20 +6,25 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use base64::Engine;
 use serde::Deserialize;
 
 use crate::effect::{self, CUSTOM_CODE, Effect, EffectSpec};
 
 /// A scene: Govee's (from the library) or your own.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scene {
     /// Name to select it by (case-insensitive).
     pub name: String,
-    /// Govee's category, or "Custom".
+    /// Govee's category, "Custom", or one from the calendar (see
+    /// [`Calendar`](crate::calendar::Calendar)).
     #[serde(default)]
     pub category: String,
+    /// Whether the calendar may pick it for a night; false = only by hand.
+    #[serde(default = "yes")]
+    pub rotate: bool,
     /// Activation code (`33 05 04 <code LE>`); defaults to [`CUSTOM_CODE`].
     #[serde(default = "custom_code")]
     pub code: u16,
@@ -36,6 +41,10 @@ pub struct Scene {
     /// [`Scene::resolve`] turns it into `param` for a bulb count.
     #[serde(default)]
     pub effect: Option<EffectSpec>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn custom_code() -> u16 {
@@ -83,12 +92,35 @@ pub fn load_scenes(path: &Path) -> Result<Vec<Scene>> {
         .scenes)
 }
 
+/// The entries of a scene file's text, each as YAML by itself.
+pub fn entries(text: &str) -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct File {
+        scenes: Vec<serde_yaml_ng::Value>,
+    }
+    let file: File = serde_yaml_ng::from_str(text).context("not a scene file")?;
+    file.scenes
+        .iter()
+        .map(|entry| Ok(serde_yaml_ng::to_string(entry)?))
+        .collect()
+}
+
+/// The scene named `target` (case-insensitive) or with code `target`; the first match.
+pub fn find_scene<'a>(scenes: &'a [Scene], target: &str) -> Result<&'a Scene> {
+    let code = target.parse::<u16>().ok();
+    scenes
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case(target) || Some(s.code) == code)
+        .ok_or_else(|| anyhow!("unknown scene {target:?}; run the scenes command to list them"))
+}
+
 impl Scene {
     /// A custom scene playing `effect` under [`CUSTOM_CODE`].
     pub fn custom(name: &str, effect: &Effect) -> Result<Self> {
         Ok(Scene {
             name: name.to_string(),
             category: "Custom".to_string(),
+            rotate: true,
             code: CUSTOM_CODE,
             scene_type: 2,
             param: base64::engine::general_purpose::STANDARD.encode(effect.encode()?),

@@ -1,14 +1,11 @@
 use std::path::Path;
 
 use base64::Engine;
+mod common;
+
+use common::temp_dir;
 use govee_ctl::camera::{Camera, redact, resolve_path, split_url};
 use govee_ctl::onvif::{PanTilt, parse_pan_tilt, password_digest};
-
-fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("govee-ctl-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 #[test]
 fn redact_hides_credentials() {

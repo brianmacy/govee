@@ -1,7 +1,7 @@
 use std::net::UdpSocket;
 use std::time::Duration;
 
-use govee_ctl::lan::{self, Reply, Rgb};
+use govee_core::lan::{self, Reply, Rgb};
 
 #[test]
 fn commands_are_lan_api_json() {

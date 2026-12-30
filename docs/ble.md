@@ -5,9 +5,9 @@ encryption, handshake, commands, state queries and scene upload. Protocol
 facts come from the MIT-licensed
 [govee-ble-local](https://pypi.org/project/govee-ble-local/), which traced the
 Govee Home app. Everything below was also checked against a real H705E. The
-Rust implementation is `src/ble.rs`. `tests/ble.rs` checks it against
-govee-ble-local's known-answer vectors and against frames captured from the
-device.
+Rust implementation is `core/src/ble.rs` (frames) and `src/ble.rs` (the Mac's
+Bluetooth). `core/tests/ble.rs` checks it against govee-ble-local's known-answer
+vectors and against frames captured from the device.
 
 Bluetooth works where the LAN API can't: it reads state when incoming UDP is
 blocked, sets per-segment colours, and uploads scenes and custom effects.

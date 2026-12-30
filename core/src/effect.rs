@@ -279,7 +279,8 @@ pub fn parse_move(text: &str) -> Result<u8> {
 
 /// A per-bulb effect described by pattern and movement, sized at build time.
 /// This is what a readable `effect:` entry in a scene file holds.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EffectSpec {
     /// Colours repeated along the lights, e.g. `ff0000*3,ffffff*3`.
     pub pattern: String,
@@ -298,7 +299,8 @@ pub struct EffectSpec {
 }
 
 /// Random sparkles in an [`EffectSpec`]; see [`Layer::sparkles`].
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SparkleSpec {
     /// Colours to pick from, e.g. `ff0000,00ff00`.
     pub colors: String,
@@ -307,7 +309,7 @@ pub struct SparkleSpec {
 }
 
 /// Movement in an [`EffectSpec`]: a name or the flags.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum MoveSpec {
     /// Flags byte.
@@ -361,7 +363,7 @@ impl EffectSpec {
 }
 
 /// One layer's ("page") speed presets, as Govee's scene library gives them.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeedPage {
     /// Layer index.
@@ -381,7 +383,7 @@ pub struct SpeedPage {
 }
 
 /// Speed presets for one brightness effect.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrightPreset {
     /// Index of the brightness effect within the layer (a string in Govee's data).

@@ -1,7 +1,7 @@
 # LAN API
 
 Govee's local API: JSON over UDP. Turn on "LAN Control" for the device in the
-Govee Home app. The Rust implementation is `src/lan.rs`, and `govee.py` is a
+Govee Home app. The Rust implementation is `core/src/lan.rs`, and `govee.py` is a
 small Python equivalent.
 
 ## Ports

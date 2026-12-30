@@ -1,6 +1,12 @@
 /target
+/firmware/target
+/firmware/.embuild
+# Print files, made from case/xiao_case.py.
+/case/out
 # Your own settings (copy config.example.yaml).
 /config.yaml
+# The daemon's note of last night's scene.
+/last_scene.yaml
 # Govee scene library; generate with fetch_scenes.py.
 /scenes.yaml
 __pycache__/

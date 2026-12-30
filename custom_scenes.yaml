@@ -27,49 +27,109 @@ scenes:
   # two Ukrainian flags on the porch. Bulb numbers were found with the camera,
   # so they assume the current 24-bulb layout.
   - name: "Flag Lights"
+    category: "Default"
     effect:
       pattern: "000000"
       set: {5: 0000ff, 6: 0000ff, 7: ffffff, 8: ffd000, 9: ffd000,
             17: 0000ff, 18: 0000ff, 19: ffffff, 20: ffd000, 21: ffd000}
       move: static
+  # --- Other holidays (calendar.yaml says when each category plays) ---
+  # New Year's: champagne and candlelight drifting, with white-gold sparkles.
+  - name: "Midnight Toast"
+    category: "New Year's"
+    effect:
+      pattern: "ffa030*4,ffe0a0*2"
+      move: scroll
+      speed: 228
+      sparkle: {colors: "ffffff,ffd060", density: 8}
+  # Pink, yellow, mint and lavender in threes.
+  - name: "Easter Pastels"
+    category: "Easter"
+    effect:
+      pattern: "ff5090*3,ffd040*3,40ff90*3,9050ff*3"
+      move: scroll
+      speed: 228
+  # Red, white and blue in fours, held still.
+  - name: "Quiet Honor"
+    category: "Memorial/Veterans Day"
+    effect:
+      pattern: "ff0000*4,ffffff*4,0000ff*4"
+      move: static
+  # The same colours on the move, with white sparkles.
+  - name: "Stars & Stripes"
+    category: "4th of July"
+    effect:
+      pattern: "ff0000*4,ffffff*4,0000ff*4"
+      move: scroll
+      speed: 230
+      sparkle: {colors: "ffffff", density: 6}
+  # The flag's blue and gold in sixes, with a few white sparkles.
+  - name: "Ukraine Free"
+    category: "Ukraine Independence Day"
+    effect:
+      pattern: "0030ff*6,ffc000*6"
+      move: scroll
+      speed: 228
+      sparkle: {colors: "ffffff", density: 5}
+  # Falling leaves: orange, gold, red and olive in pairs.
+  - name: "Harvest Moon"
+    category: "Fall Harvest"
+    effect:
+      pattern: "ff5000*2,ffa000*2,c01000*2,507000*2"
+      move: scroll
+      speed: 228
+  # Candlelight with a pumpkin and a cranberry bulb every six.
+  - name: "Thanksgiving Table"
+    category: "Thanksgiving"
+    effect:
+      pattern: "ffc080*4,ff5000,a00018"
+      move: scroll
+      speed: 226
   # Modern Christmas: mostly warm white with a champagne-gold and emerald
   # accent every six bulbs, drifting slowly one way. Period 6 fits 12, 24, 36...
   - name: "Evergreen & Gold"
+    category: "Christmas"
     effect:
       pattern: "ffb870*3,ff9800,00c030,ff9800"
       move: scroll
       speed: 230
-  # --- Christmas set (rotated nightly by sunset_scene in config.yaml) ---
+  # --- Christmas set ---
   # Retro C9 multicolour: red, green, blue, gold, held still.
   - name: "Retro C9"
+    category: "Christmas"
     effect:
       pattern: "ff0000,00a000,0030ff,ffb000"
       move: static
   # Candle Glow: warm white with amber and honey bulbs drifting slowly by.
   - name: "Candle Glow"
+    category: "Christmas"
     effect:
       pattern: "ffc080*3,ff8a20,ffc080*2,ffa040,ffc080"
       move: scroll
       speed: 226
   # Winter Frost: white and icy blues flowing the other way.
   - name: "Winter Frost"
+    category: "Christmas"
     effect:
       pattern: "ffffff,60b0ff,0040ff,60b0ff,ffffff*2"
       move: scroll-reverse
       speed: 230
   # Ruby & Gold: two deep red, one gold, slow scroll.
   - name: "Ruby & Gold"
+    category: "Christmas"
     effect:
       pattern: "d00000*2,ffb400"
       move: scroll
       speed: 228
   # Tree Garland: green with red, gold, blue and white ornaments, still.
   - name: "Tree Garland"
+    category: "Christmas"
     effect:
       pattern: "00a030*2,ff0000,00a030*2,ffb400,00a030*2,0040ff,00a030*2,ffffff"
       move: static
   # Midnight Sleigh: a white-gold comet racing over a midnight-blue run.
   - name: "Midnight Sleigh"
+    category: "Christmas"
     effect:
       pattern: "ffffff,ffd080,ff9000,001060*9"
       move: scroll
@@ -77,6 +137,7 @@ scenes:
   # Holly Drift: red and green in threes, drifting slowly. (A wipe looked
   # good in tests but leaves much of the run dark for half of each cycle.)
   - name: "Holly Drift"
+    category: "Christmas"
     effect:
       pattern: "ff0000*3,00a000*3"
       move: scroll
@@ -87,41 +148,57 @@ scenes:
   # 24-bulb pattern laps 1.1 times a second with at most two flashes per lap.
   # Play with ./epileptic-xmas.sh, which picks at random.
   - name: "Epileptic Christmas 1"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*6,00ff00*3,00ffff*4,00ff00*2,00ffff*4,ff0000*3,00ffff*2"
       move: scroll
       speed: 254
   - name: "Epileptic Christmas 2"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*6,ff0000*3,0030ff*4,ffb000*2,00ffff*3,00ff00*3,0030ff*3"
       move: scroll-reverse
       speed: 254
   - name: "Epileptic Christmas 3"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*7,00ff00*4,ff0000*3,ff00c0*3,0030ff*2,ffb000*2,0030ff*3"
       move: scroll
       speed: 254
   - name: "Epileptic Christmas 4"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*5,ff0000*4,00ff00*4,00ffff*4,00ff00*3,0030ff*2,ff00c0*2"
       move: scroll-reverse
       speed: 254
   - name: "Epileptic Christmas 5"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*6,ff0000*4,00ffff*2,00ff00*4,ffb000*3,ff0000*2,00ffff*3"
       move: scroll
       speed: 254
   - name: "Epileptic Christmas 6"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*6,ff00c0*3,0030ff*3,ff0000*4,00ffff*3,0030ff*3,00ff00*2"
       move: scroll-reverse
       speed: 254
   - name: "Epileptic Christmas 7"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*6,00ff00*3,ffb000*2,ff00c0*2,0030ff*4,ffb000*4,ff0000*3"
       move: scroll
       speed: 254
   - name: "Epileptic Christmas 8"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*7,0030ff*2,ff0000*3,00ff00*3,ffb000*4,ff00c0*3,0030ff*2"
       move: scroll-reverse
@@ -131,31 +208,43 @@ scenes:
   # flash white twice per lap. Only where people see a warning sign before they
   # see the lights. Play with ./epileptic-xmas.sh strobe.
   - name: "Epileptic Strobe 1"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*3,0030ff*4,ffffff*2,00ff00*3"
       move: scroll
       speed: 255
   - name: "Epileptic Strobe 2"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*2,ff00c0*3,ffffff*4,00ffff*3"
       move: scroll-reverse
       speed: 255
   - name: "Epileptic Strobe 3"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*3,ff0000*3,ffffff*2,0030ff*4"
       move: scroll
       speed: 255
   - name: "Epileptic Strobe 4"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*3,ffb000*4,ffffff*2,0030ff*3"
       move: scroll-reverse
       speed: 255
   - name: "Epileptic Strobe 5"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*3,00ff00*4,ffffff*2,0030ff*3"
       move: scroll
       speed: 255
   - name: "Epileptic Strobe 6"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*4,00ff00*3,ffffff*2,ff00c0*3"
       move: scroll-reverse
@@ -167,72 +256,95 @@ scenes:
   # randomly generated, always with red and green. Only where people see a
   # warning sign before they see the lights. config.yaml picks one each sunset.
   - name: "Christmas Insanity 1"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ff0000*4,000000*4,00ff00*4,000000*2,0000ff*2,000000*4,00ffff*2,000000*2"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 2"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffc000*2,000000*3,ff0000*4,000000*3,00ff00*3,000000*3,ffffff*4,000000*2"
       move: scroll
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 3"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ff5000*4,000000*3,00ff00*3,000000*4,ffffff*2,000000*3,ff0000*3,000000*2"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 4"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffffff*2,000000*3,ffc000*4,000000*3,00ff00*2,000000*3,ff0000*4,000000*3"
       move: scroll
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 5"
+    category: "Christmas"
     effect:
       pattern: "ff0000*3,000000*3,ffc000*3,000000*2,00ffff*3,000000*3,00ff00*3,000000*4"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 6"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ff0000*3,000000*3,ffffff*4,000000*4,00ff00*3,000000*3,ff00c0*2,000000*2"
       move: scroll
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 7"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ff00c0*3,000000*4,00ff00*2,000000*3,0000ff*4,000000*2,ff0000*3,000000*3"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 8"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffc000*2,000000*2,00ff00*3,000000*2,ff0000*4,000000*3,8000ff*4,000000*4"
       move: scroll
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 9"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "ffc000*2,000000*2,00ff00*3,000000*3,00ffff*4,000000*2,ff0000*4,000000*4"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 10"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "8000ff*2,000000*4,ffc000*4,000000*4,ff0000*2,000000*2,00ff00*4,000000*2"
       move: scroll
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 11"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "00ff00*3,000000*4,8000ff*2,000000*3,ff0000*2,000000*2,ff00c0*4,000000*4"
       move: scroll-reverse
       speed: 255
       sparkle: {colors: "ff0000,00ff00,0000ff,ffc000,ff00c0,00ffff,ff5000,ffffff", density: 10}
   - name: "Christmas Insanity 12"
+    category: "Christmas"
+    rotate: false
     effect:
       pattern: "00ff00*4,000000*4,ff5000*2,000000*3,ff0000*3,000000*2,00ffff*3,000000*3"
       move: scroll

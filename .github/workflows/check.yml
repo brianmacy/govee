@@ -35,6 +35,8 @@ jobs:
         run: cargo fmt --all --check
       - name: cargo audit
         run: cargo audit
+      - name: cargo audit (firmware)
+        run: cargo audit --file firmware/Cargo.lock
 
   # Compiles for macOS, because the program uses its frameworks.
   build:
@@ -60,11 +62,54 @@ jobs:
       - name: Tests
         run: cargo test --locked
 
+  # The ESP32 board's firmware. It is only built: running it takes the board.
+  firmware:
+    name: Firmware (ESP32-C6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ESPFLASH: 4.7.0
+      LDPROXY: 0.3.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust
+        working-directory: firmware
+        run: |
+          toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$toolchain" --profile minimal --component rust-src,rustfmt,clippy --no-self-update
+          rustc --version
+      # Also keeps espflash and ldproxy, in ~/.cargo/bin.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: firmware
+          key: espflash-${{ env.ESPFLASH }}-ldproxy-${{ env.LDPROXY }}
+      # The first build fetches ESP-IDF and its compiler into ~/.espressif.
+      - name: ESP-IDF cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.espressif
+            !~/.espressif/dist
+          key: espressif-${{ runner.os }}-${{ hashFiles('firmware/.cargo/config.toml') }}
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libudev-dev
+          cargo install --locked "espflash@$ESPFLASH" "ldproxy@$LDPROXY"
+      - name: Format
+        run: firmware/build.sh fmt --check
+      - name: clippy
+        run: firmware/build.sh clippy --release --locked -- -D warnings
+      - name: Build and check the size
+        run: firmware/build.sh
+
   # The one name for branch protection to ask for. It also fails when a job above was cancelled or skipped.
   check:
     name: Check
     if: always()
-    needs: [rules, build]
+    needs: [rules, build, firmware]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
