@@ -55,6 +55,18 @@ Your scenes and Govee's library are built into the firmware. The board takes up 
 64 more, 20 KB in all, and requests of up to 16 KB and 200 parts (about 15 calendar
 lines): its memory is small.
 
+## If it does not answer
+
+1. Wait a minute: it may be restarting, or busy with the lights over Bluetooth.
+2. Check that it has power and that `address` in the credentials file is still its
+   address in your router.
+3. Unplug it for a few seconds. It carries on with the night where it was.
+4. Connect it over USB and run `espflash monitor` to read what it says.
+5. `firmware/flash.sh` writes the firmware again and keeps the settings and scenes.
+
+Until it is back, `govee-ctl config.yaml on` and `off` still switch the lights over
+Wi-Fi.
+
 ## At night
 
 - At sunset it plays a scene from the evening's category, never last night's.
@@ -80,8 +92,31 @@ and nothing changes.
 
 The partition table, the bootloader and the credentials can only be changed over USB.
 
+## The API
+
+What `govee-ctl board` uses, for your own programs. HTTPS on port 443, with
+`Authorization: Bearer <token>` in every request. Requests carry YAML (so JSON works
+too) and replies are JSON; a refusal is `{"error": "<reason>"}`.
+
+| Request | Body | Does |
+|---|---|---|
+| `GET /api/status` | | The board's state, as `board status` shows it |
+| `GET /api/log` | | Recent events, newest last |
+| `GET /api/scenes` | | Every scene, and tonight's rotation |
+| `PUT /api/scenes/<name>` | An entry as in `custom_scenes.yaml` | Saves a scene |
+| `DELETE /api/scenes/<name>` | | Removes a scene that was sent |
+| `GET`, `PUT /api/calendar` | As `calendar.yaml` | Which category plays when |
+| `POST /api/play` | `{"scene": "Retro C9"}`, or a scene's entry | Plays a stored scene, or one in the request to try it |
+| `POST /api/power` | `{"on": true}` | Lights on or off |
+| `POST /api/brightness` | `{"brightness": 60}` | 1-100 |
+| `GET`, `PUT /api/settings` | As `board settings` prints | The settings, never the secrets |
+| `POST /api/update` | The firmware file | New firmware, on trial |
+
+`play`, `power` and `brightness` answer once the lights have confirmed, which can
+take a minute or two. Two connections fit at a time.
+
 ## Security
 
 Only HTTPS, only with the token, and `govee-ctl` accepts only this board's own
 certificate. Someone holding the board can read the Wi-Fi password and token out of
-it over USB, so keep it indoors or out of reach.
+it over USB, so keep it out of reach. How to replace them: [SECURITY.md](../SECURITY.md).
