@@ -12,9 +12,14 @@ use subtle::ConstantTimeEq;
 use crate::board::Settings;
 use crate::calendar::Calendar;
 use crate::scene::Scene;
+use crate::store::Listed;
 
 /// The longest request body the board reads, updates excepted.
 pub const MAX_BODY: usize = 16 * 1024;
+
+/// The most parts a request's YAML may have. The reader keeps them
+/// all in memory: up to 165 KB for this many, and the board has little more.
+pub const MAX_PARTS: usize = 200;
 
 /// Where scenes are, each under its name.
 const SCENES: &str = "/api/scenes/";
@@ -49,6 +54,9 @@ pub struct Status {
     pub uptime_secs: u64,
     /// The board's time; None until it has been set over the internet.
     pub clock: Option<DateTime<Utc>>,
+    /// Whether the board runs the lights every night.
+    #[serde(default)]
+    pub nightly: bool,
     /// Tonight's (else the next night's) scene category.
     pub category: Option<String>,
     /// The last scene played.
@@ -115,6 +123,15 @@ pub struct Lights {
     pub brightness: u8,
     /// When they were read; None if the clock wasn't set.
     pub read_at: Option<DateTime<Utc>>,
+}
+
+/// What `GET /api/scenes` answers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Scenes {
+    /// Every scene the board can play.
+    pub scenes: Vec<Listed>,
+    /// Names of those the next night (or this one) is picked from.
+    pub rotation: Vec<String>,
 }
 
 /// One event in the board's log.
@@ -257,6 +274,18 @@ fn play(text: &str) -> Result<Play, Refusal> {
     }
 }
 
+/// About how many parts YAML text has, from the characters that begin one.
+fn parts(yaml: &[u8]) -> usize {
+    yaml.iter()
+        .map(|b| match b {
+            // A mapping, its key and its value.
+            b'?' => 3,
+            b',' | b':' | b'[' | b']' | b'{' | b'}' | b'-' | b'\r' | b'\n' => 1,
+            _ => 0,
+        })
+        .sum()
+}
+
 /// What an authorized request asks for, or why it makes no sense.
 pub fn command(method: &str, path: &str, body: &[u8]) -> Result<Command, Refusal> {
     #[derive(Deserialize)]
@@ -270,6 +299,11 @@ pub fn command(method: &str, path: &str, body: &[u8]) -> Result<Command, Refusal
         brightness: u8,
     }
     let text = || {
+        let parts = parts(body);
+        if parts > MAX_PARTS {
+            let reason = format!("too many parts: {parts}, and the board takes {MAX_PARTS}");
+            return Err(Refusal::new(413, reason));
+        }
         std::str::from_utf8(body).map_err(|_| Refusal::new(400, "the request is not UTF-8 text"))
     };
     if let Some(name) = path.strip_prefix(SCENES) {

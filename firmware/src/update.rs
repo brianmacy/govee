@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread::{Builder, sleep};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use esp_idf_svc::hal::reset::{ResetReason, restart};
@@ -19,6 +19,8 @@ use crate::storage::UPDATE;
 
 /// How long a new version has to prove itself.
 const TRIAL: Duration = Duration::from_secs(10 * 60);
+/// How long a transfer may pause.
+const PATIENCE: Duration = Duration::from_secs(30);
 /// Lets the reply reach the Mac before a restart.
 const REPLY_TIME: Duration = Duration::from_secs(1);
 
@@ -113,10 +115,15 @@ pub fn receive(
         .map_err(|e| failed("clearing the slot", e))?;
     let mut buf = [0u8; 1024];
     let mut got = 0;
+    let mut last = Instant::now();
     while got < size {
         // Leaving early drops `update`, which gives the slot up.
         let n = match request.read(&mut buf) {
             Ok(n) if n > 0 => n,
+            // One read waits 5 s, and Bluetooth can hold the radio longer.
+            Err(e) if e.0.code() == sys::MBEDTLS_ERR_SSL_WANT_READ && last.elapsed() < PATIENCE => {
+                continue;
+            }
             _ => {
                 let reason = format!("it stopped after {got} of {size} bytes");
                 return Err(Refusal::new(400, reason));
@@ -124,6 +131,7 @@ pub fn receive(
         };
         update.write(&buf[..n]).map_err(not_firmware)?;
         got += n;
+        last = Instant::now();
     }
     let update = update.finish().map_err(not_firmware)?;
     board

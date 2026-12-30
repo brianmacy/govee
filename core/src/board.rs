@@ -19,6 +19,10 @@ pub struct Settings {
     pub latitude: f64,
     /// Longitude, decimal degrees (west is negative).
     pub longitude: f64,
+    /// Whether the board runs the lights every night. Off, it only does what it
+    /// is asked, so a computer can still be in charge.
+    #[serde(default)]
+    pub nightly: bool,
     /// Minutes after sunset to turn on (negative = before sunset).
     #[serde(default)]
     pub on_offset_minutes: i64,

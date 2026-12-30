@@ -122,6 +122,7 @@ impl Nightly {
     }
 
     /// What to do at `now` (None: the clock isn't set yet), if anything.
+    /// Nothing while `settings.nightly` is off.
     pub fn next(
         &mut self,
         settings: &Settings,
@@ -129,7 +130,9 @@ impl Nightly {
         now: Option<DateTime<Utc>>,
         random: u32,
     ) -> Result<Option<Action>> {
-        let Some(now) = now else { return Ok(None) };
+        let Some(now) = now.filter(|_| settings.nightly) else {
+            return Ok(None);
+        };
         let times = settings.times();
         let night = night_at(&times, now)?;
         if let Some(n) = night {

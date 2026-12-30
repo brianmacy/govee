@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use govee_core::calendar::Calendar;
 use govee_core::scene::{Scene, entries, load_scenes};
-use govee_core::store::{Builtin, MAX_OWN, Store, ready};
+use govee_core::store::{Builtin, MAX_OWN, MAX_SCENES, Store, ready};
+use serde::Deserialize;
 
 const BULBS: usize = 24;
 
@@ -119,7 +120,7 @@ fn put_refuses_and_changes_nothing() {
     store
         .put("Mine", &entry("Mine", ""), BULBS, &calendar())
         .unwrap();
-    let before = store.own_yaml().unwrap();
+    let before = store.own_yaml();
     for (yaml, reason) in [
         (entry("Other", ""), "Other"),
         ("name: Mine\neffect: {pattern: \"red\"}".into(), "red"),
@@ -146,7 +147,7 @@ fn put_refuses_and_changes_nothing() {
         let r = store.put("Mine", &yaml, BULBS, &calendar()).unwrap_err();
         assert_eq!(r.status, 400, "{yaml}");
         assert!(r.reason.contains(reason), "{yaml}: {}", r.reason);
-        assert_eq!(store.own_yaml().unwrap(), before);
+        assert_eq!(store.own_yaml(), before);
     }
 }
 
@@ -164,7 +165,7 @@ fn put_full_store_is_507() {
     };
     // Five of about 4 KB fit in 20 KB.
     assert_eq!((refusal.status, stored), (507, 5));
-    assert!(store.own_yaml().unwrap().len() <= MAX_OWN);
+    assert!(store.own_yaml().len() <= MAX_OWN);
     assert_eq!(store.list().iter().filter(|s| s.own).count(), stored);
 }
 
@@ -228,7 +229,7 @@ fn calendar_with_an_empty_category_is_400() {
 fn own_yaml_round_trips() {
     let mut store = store();
     assert_eq!(
-        Store::new(builtins(), Some(&store.own_yaml().unwrap()))
+        Store::new(builtins(), Some(&store.own_yaml()))
             .unwrap()
             .list()
             .len(),
@@ -243,7 +244,7 @@ fn own_yaml_round_trips() {
             .put(name, &entry(name, more), BULBS, &calendar())
             .unwrap();
     }
-    let again = Store::new(builtins(), Some(&store.own_yaml().unwrap())).unwrap();
+    let again = Store::new(builtins(), Some(&store.own_yaml())).unwrap();
     assert_eq!(again.list(), store.list());
     for s in store.list() {
         assert_eq!(
@@ -264,4 +265,39 @@ fn ready_checks_an_unsaved_scene() {
     );
     let r = ready(scene("{name: X, effect: {pattern: red}}"), BULBS).unwrap_err();
     assert!(r.status == 400 && r.reason.contains("red"), "{r:?}");
+}
+
+/// The YAML reader holds a whole document in memory, and the board has little.
+#[test]
+fn own_yaml_is_one_document_per_scene() {
+    let mut store = store();
+    for name in ["One", "Two", "Three"] {
+        store
+            .put(name, &entry(name, ""), BULBS, &calendar())
+            .unwrap();
+    }
+    let text = store.own_yaml();
+    let names: Vec<_> = serde_yaml_ng::Deserializer::from_str(&text)
+        .map(|d| govee_core::scene::Scene::deserialize(d).unwrap().name)
+        .collect();
+    assert_eq!(names, ["One", "Two", "Three"]);
+}
+
+#[test]
+fn put_too_many_scenes_is_507() {
+    let mut store = store();
+    for i in 0..MAX_SCENES {
+        let name = format!("S{i}");
+        store
+            .put(&name, &entry(&name, ""), BULBS, &calendar())
+            .unwrap();
+    }
+    let r = store
+        .put("More", &entry("More", ""), BULBS, &calendar())
+        .unwrap_err();
+    assert_eq!(r.status, 507, "{}", r.reason);
+    // Changing one is still possible.
+    store
+        .put("S0", &entry("S0", "rotate: false"), BULBS, &calendar())
+        .unwrap();
 }

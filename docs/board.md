@@ -1,8 +1,11 @@
 # The ESP32 light board
 
-A Seeed Studio XIAO ESP32C6 near the lights, meant to run them by itself. So far
-its firmware joins Wi-Fi, keeps the time, reads the lights over Bluetooth, answers
-over HTTPS and updates over Wi-Fi. It does not control the lights yet.
+A Seeed Studio XIAO ESP32C6 near the lights that can run them by itself: a scene
+from the calendar at sunset, off at sunrise. It also does what you ask over HTTPS
+and updates over Wi-Fi.
+
+It leaves the nights alone until you set `nightly: true`, because only one thing
+should run the lights. Stop the daemons on your computers first.
 
 ## Set it up, once, over USB
 
@@ -27,13 +30,37 @@ shows both signals. Bluetooth at -50 dBm worked at almost every first try; at
 
 | Command | Does |
 |---|---|
-| `govee-ctl config.yaml board status` | Version, time, next night, the lights when last read, signals, memory, last error |
-| `govee-ctl config.yaml board log` | The latest 100 events since the start |
-| `govee-ctl config.yaml board update <file>` | Sends new firmware and sees it through its trial |
+| `status` | Version, time, next night, last scene, the lights when last read, signals, memory, last error |
+| `log` | The latest 100 events since the start, and why it crashed if it did |
+| `on`, `off` | Switches the lights. At night, `off` holds until the next sunset |
+| `bright <1-100>` | Sets the brightness |
+| `play <name>` | Plays one of the board's scenes until the next sunset |
+| `scenes` | Lists the board's scenes and tonight's rotation |
+| `push <name>` | Sends a scene from `custom_scenes_file`, to keep; it replaces a built-in one of that name |
+| `remove <name>` | Removes a scene that was sent |
+| `calendar [file]` | Shows the calendar, or replaces it |
+| `settings [file]` | Shows the settings, or replaces them |
+| `update <file>` | Sends new firmware and sees it through its trial |
+
+Each is `govee-ctl config.yaml board <command>`. To hand the nights to the board,
+save what `settings` prints, change `nightly` to `true` and send the file back.
 
 They work from any Mac that has `govee-ctl`, the config with the files it names,
 and the credentials file (mode 600). The firmware file holds no private details,
 so building it and sending it can happen on different Macs.
+
+Your scenes and Govee's library are built into the firmware. The board takes up to
+64 more, 20 KB in all, and requests of up to 16 KB and 200 parts (about 15 calendar
+lines): its memory is small.
+
+## At night
+
+- At sunset it plays a scene from the evening's category, never last night's.
+- Every `reassert_minutes` it checks that the lights are still on, and turns them
+  on if not, unless they were switched off with `board off`.
+- If Bluetooth fails for `fallback_minutes`, it turns the lights on over Wi-Fi and
+  keeps trying to load the scene.
+- After a restart or a power cut it carries on where it was.
 
 ## Update it over Wi-Fi
 

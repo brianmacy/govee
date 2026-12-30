@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
 use govee_core::board::{Secrets, Settings, Setup};
+use govee_core::scene::{Scene, entries};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{
     CryptoProvider, WebPkiSupportedAlgorithms, verify_tls12_signature, verify_tls13_signature,
@@ -223,6 +224,7 @@ pub fn setup_from(cfg: &Config, credentials: &Credentials) -> Result<Setup> {
     let settings = Settings {
         latitude: cfg.latitude,
         longitude: cfg.longitude,
+        nightly: board.nightly,
         on_offset_minutes: cfg.on_offset_minutes,
         off_offset_minutes: cfg.off_offset_minutes,
         brightness: cfg.brightness,
@@ -241,6 +243,20 @@ pub fn setup_from(cfg: &Config, credentials: &Credentials) -> Result<Setup> {
         calendar: std::fs::read_to_string(calendar)
             .with_context(|| format!("reading {}", calendar.display()))?,
     })
+}
+
+/// The entry called `name` in the scene file at `path`, as written there, to
+/// send to the board.
+pub fn scene_entry(path: &Path, name: &str) -> Result<String> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    for entry in entries(&text)? {
+        let scene: Scene = serde_yaml_ng::from_str(&entry)?;
+        if scene.name.eq_ignore_ascii_case(name) {
+            return Ok(entry);
+        }
+    }
+    bail!("no scene {name:?} in {}", path.display())
 }
 
 /// Write `setup` to `dir` as input for ESP-IDF's `nvs_partition_gen.py`:

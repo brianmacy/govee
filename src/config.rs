@@ -58,6 +58,10 @@ pub struct BoardConfig {
     /// The board's Wi-Fi login, token and certificate; `~/` is the home folder,
     /// other relative paths are relative to the config.
     pub credentials_file: PathBuf,
+    /// Whether the board runs the lights every night. Turn it on only when no
+    /// computer does.
+    #[serde(default)]
+    pub nightly: bool,
     /// Without Bluetooth for this long, the board turns the lights on over Wi-Fi.
     #[serde(default = "default_fallback_minutes")]
     pub fallback_minutes: i64,

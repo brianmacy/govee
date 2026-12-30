@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use common::{load_with_sunset_scene, temp_dir};
 use govee_core::board::Setup;
 use govee_ctl::Config;
-use govee_ctl::board::{Client, Credentials, setup_from, write_nvs_input};
+use govee_ctl::board::{Client, Credentials, scene_entry, setup_from, write_nvs_input};
 
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -164,6 +164,7 @@ fn setup_comes_from_the_config() {
         (s.settings.fallback_minutes, s.settings.reassert_minutes),
         (5, 10)
     );
+    assert!(!s.settings.nightly, "a computer may still run the lights");
     let calendar = Path::new(env!("CARGO_MANIFEST_DIR")).join("calendar.yaml");
     assert_eq!(s.calendar, std::fs::read_to_string(calendar).unwrap());
 
@@ -393,4 +394,16 @@ fn client_times_out() {
 fn client_needs_an_address() {
     let e = Client::new(&credentials("client-address")).unwrap_err();
     assert!(e.to_string().contains("address"), "{e}");
+}
+
+#[test]
+fn push_sends_the_entry_as_written() {
+    let file = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/custom_scenes.yaml"));
+    let entry = scene_entry(file, "retro c9").unwrap();
+    let scene: govee_core::scene::Scene = serde_yaml_ng::from_str(&entry).unwrap();
+    assert_eq!(scene.name, "Retro C9");
+    assert!(scene.effect.is_some() && scene.param.is_empty(), "{entry}");
+
+    let e = scene_entry(file, "No Such Scene").unwrap_err().to_string();
+    assert!(e.contains("No Such Scene"), "{e}");
 }

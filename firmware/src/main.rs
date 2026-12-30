@@ -1,6 +1,7 @@
 //! Firmware for the ESP32-C6 light board. See `docs/superpowers/specs` for the design.
 
 mod board;
+mod crash;
 mod lights;
 mod link;
 mod server;
@@ -21,6 +22,7 @@ use esp_idf_svc::sntp::EspSntp;
 use govee_core::board::Setup;
 
 use board::Board;
+use lights::Worker;
 use storage::Storage;
 
 /// Between looks at the Wi-Fi, and between tries to join it.
@@ -53,11 +55,12 @@ fn run() -> Result<()> {
     let secrets = setup.secrets.clone();
     let board = Arc::new(Board::new(storage, setup)?);
     update::begin(&board)?;
+    crash::report(&board);
     let mut wifi = wifi::Wifi::start(p.modem, &secrets)?;
     let _clock = EspSntp::new_default()?;
-    let _server = server::start(&board, &secrets)?;
     link::start()?;
-    lights::start(&board)?;
+    let worker = Worker::start(&board)?;
+    let _server = server::start(&board, &worker, &secrets)?;
     let mut clock_set = false;
     loop {
         wifi.keep_up(&board)?;

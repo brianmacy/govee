@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use govee_core::api::{
-    Command, EventLog, Play, Refusal, Status, UpdateStep, authorized, command, scene_path,
+    Command, EventLog, MAX_PARTS, Play, Refusal, Status, UpdateStep, authorized, command,
+    scene_path,
 };
 
 const TOKEN: &str = "0123456789abcdef";
@@ -195,6 +196,7 @@ fn status(slot: &str, uptime_secs: u64, on_trial: bool) -> Status {
         on_trial,
         uptime_secs,
         clock: None,
+        nightly: true,
         category: None,
         scene: None,
         scene_loaded_at: None,
@@ -225,5 +227,36 @@ fn an_update_is_followed_to_its_end() {
         assert_eq!(step("ota_1", 30, false, 40), UpdateStep::Done);
         // It restarted, and into the old version.
         assert_eq!(step("ota_0", 9, false, 25), UpdateStep::WentBack);
+    }
+}
+
+#[test]
+fn status_of_older_firmware_can_still_be_read() {
+    let mut old = serde_json::to_value(status("ota_0", 1, false)).unwrap();
+    old.as_object_mut().unwrap().remove("nightly").unwrap();
+    let read: Status = serde_json::from_value(old).unwrap();
+    assert!(!read.nightly);
+}
+
+#[test]
+fn yaml_with_too_many_parts_is_413() {
+    let many = |piece: &str| piece.repeat(MAX_PARTS + 1);
+    for (method, path, body) in [
+        ("PUT", "/api/settings", many("[")),
+        ("PUT", "/api/calendar", many("- a\n")),
+        ("PUT", "/api/scenes/X", many("a: 1\n")),
+        ("POST", "/api/play", many("? ")),
+        ("POST", "/api/power", many("{a,")),
+        ("POST", "/api/brightness", many("a:\r")),
+    ] {
+        assert_eq!(refused(method, path, &body).status, 413, "{path}");
+    }
+    // What the board is really sent is far smaller.
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    let calendar = std::fs::read_to_string(format!("{root}/calendar.yaml")).unwrap();
+    command("PUT", "/api/calendar", calendar.as_bytes()).unwrap();
+    let scenes = std::fs::read_to_string(format!("{root}/custom_scenes.yaml")).unwrap();
+    for entry in govee_core::scene::entries(&scenes).unwrap() {
+        command("PUT", "/api/scenes/X", entry.as_bytes()).unwrap();
     }
 }

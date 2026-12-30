@@ -6,7 +6,7 @@ use govee_core::night::{Action, Memory, Night, Nightly, next_night, night_at};
 
 fn settings() -> Settings {
     serde_yaml_ng::from_str(
-        "{latitude: 38.90, longitude: -77.04, controller: 192.168.1.50, ble_name: Govee_H705E}",
+        "{latitude: 38.90, longitude: -77.04, controller: 192.168.1.50, ble_name: Govee_H705E, nightly: true}",
     )
     .unwrap()
 }
@@ -482,4 +482,30 @@ fn an_empty_rotation_just_lights_them() {
             .unwrap(),
         None
     );
+}
+
+#[test]
+fn without_nightly_the_board_leaves_the_lights_alone() {
+    let s = Settings {
+        nightly: false,
+        ..settings()
+    };
+    let night = dec6(&s);
+    let mut n = Nightly::new(Memory::default());
+    for now in [night.on, night.on + Duration::hours(2), night.off] {
+        assert_eq!(n.next(&s, &rotation(), Some(now), 5).unwrap(), None);
+    }
+    // A scene played by hand doesn't start the schedule either.
+    n.played_by_hand("Retro C9", &s, Some(night.on)).unwrap();
+    assert_eq!(n.next(&s, &rotation(), Some(night.off), 5).unwrap(), None);
+    assert_eq!(n.memory().last_scene.as_deref(), Some("Retro C9"));
+}
+
+#[test]
+fn nightly_is_off_unless_asked_for() {
+    let s: Settings = serde_yaml_ng::from_str(
+        "{latitude: 1, longitude: 2, controller: 192.168.1.50, ble_name: Govee_H705E}",
+    )
+    .unwrap();
+    assert!(!s.nightly);
 }

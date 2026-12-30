@@ -67,8 +67,8 @@ cloud service is involved.
   The token is 256 random bits made at setup and compared in constant time. A
   wrong or missing token gets 401 and no other information.
 - **Limits:** request bodies up to 16 KB (updates excepted), to protect the board's memory;
-  20 KB of pushed scenes in all, and a small fixed
-  number of connections.
+  64 pushed scenes of 20 KB in all, 200 YAML parts in a request (the reader keeps
+  them all in memory), and two connections, the idlest making way for a new one.
 - **Secrets** live in `~/.config/govee/board.yaml` on the Mac, readable only by
   the user and outside the repository, and in the board's storage. They are never
   logged and never returned by the API. You type the Wi-Fi password into that

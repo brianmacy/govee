@@ -4,14 +4,18 @@
 //! far more memory.
 
 use anyhow::{Context, Result, anyhow};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::Refusal;
 use crate::calendar::Calendar;
-use crate::scene::{Scene, entries};
+use crate::scene::Scene;
 
 /// The most text all pushed scenes may take, in bytes.
 pub const MAX_OWN: usize = 20 * 1024;
+
+/// The most pushed scenes. Many small ones would leave the board's free memory in
+/// pieces too small for the YAML reader.
+pub const MAX_SCENES: usize = 64;
 
 /// A scene in the firmware.
 #[derive(Debug)]
@@ -36,7 +40,7 @@ struct Own {
 }
 
 /// One line of the list of scenes.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Listed {
     /// Its name.
     pub name: String,
@@ -50,7 +54,7 @@ pub struct Listed {
 
 /// All scenes the board can play. A pushed one replaces a built-in one of the
 /// same name, whatever the case.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Store {
     builtin: &'static [Builtin],
     own: Vec<Own>,
@@ -69,39 +73,32 @@ pub fn ready(mut scene: Scene, bulbs: usize) -> Result<Scene, Refusal> {
 }
 
 impl Own {
-    /// From one entry, in any YAML style.
-    fn new(yaml: &str) -> Result<Self> {
-        let scene: Scene = serde_yaml_ng::from_str(yaml).context("not a scene")?;
-        let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml)?;
+    /// From one entry.
+    fn new(entry: serde_yaml_ng::Value) -> Result<Self> {
+        let yaml = serde_yaml_ng::to_string(&entry)?;
+        let scene: Scene = serde_yaml_ng::from_value(entry).context("not a scene")?;
         Ok(Own {
             name: scene.name,
             category: scene.category,
             rotate: scene.rotate,
-            yaml: serde_yaml_ng::to_string(&value)?,
+            yaml,
         })
     }
 }
 
-/// `own` as a scene file.
-fn file_of(own: &[Own]) -> Result<String> {
-    #[derive(Serialize)]
-    struct File {
-        scenes: Vec<serde_yaml_ng::Value>,
-    }
-    let scenes = own
-        .iter()
-        .map(|o| serde_yaml_ng::from_str(&o.yaml))
-        .collect::<Result<_, _>>()?;
-    Ok(serde_yaml_ng::to_string(&File { scenes })?)
+/// `own` for storage: a YAML document for each scene. The reader keeps a whole
+/// document in memory, and one with all scenes could be too much for the board.
+fn text_of(own: &[Own]) -> String {
+    own.iter().map(|o| format!("---\n{}", o.yaml)).collect()
 }
 
 impl Store {
     /// The firmware's scenes, and the pushed ones as [`Store::own_yaml`] gave them.
     pub fn new(builtin: &'static [Builtin], own_yaml: Option<&str>) -> Result<Self> {
-        let own = match own_yaml {
-            Some(text) => entries(text)?
-                .iter()
-                .map(|yaml| Own::new(yaml))
+        // Even an empty text holds one YAML document.
+        let own = match own_yaml.filter(|text| !text.is_empty()) {
+            Some(text) => serde_yaml_ng::Deserializer::from_str(text)
+                .map(|document| Own::new(serde_yaml_ng::Value::deserialize(document)?))
                 .collect::<Result<_>>()?,
             None => Vec::new(),
         };
@@ -179,7 +176,8 @@ impl Store {
             return Err(Refusal::new(400, reason));
         }
         ready(scene, bulbs)?;
-        let new = Own::new(yaml).map_err(Refusal::bad)?;
+        let new = serde_yaml_ng::from_str(yaml).map_err(Refusal::bad)?;
+        let new = Own::new(new).map_err(Refusal::bad)?;
         let mut own = self.own.clone();
         match self.position(name) {
             Some(i) => own[i] = new,
@@ -214,10 +212,12 @@ impl Store {
         changed: &str,
         calendar: &Calendar,
     ) -> Result<(), Refusal> {
-        let length = file_of(&own).map_err(Refusal::bad)?.len();
+        let length = text_of(&own).len();
         // A smaller store is always welcome, even if it is still too long.
-        if length > MAX_OWN && own.len() >= self.own.len() {
-            let reason = format!("no room: pushed scenes can take {MAX_OWN} bytes in all");
+        if own.len() >= self.own.len() && (length > MAX_OWN || own.len() > MAX_SCENES) {
+            let reason = format!(
+                "no room: there can be {MAX_SCENES} pushed scenes, of {MAX_OWN} bytes in all"
+            );
             return Err(Refusal::new(507, reason));
         }
         let new = Store {
@@ -249,8 +249,8 @@ impl Store {
         Ok(calendar)
     }
 
-    /// The pushed scenes as a scene file, for storage.
-    pub fn own_yaml(&self) -> Result<String> {
-        file_of(&self.own)
+    /// The pushed scenes as text, for storage.
+    pub fn own_yaml(&self) -> String {
+        text_of(&self.own)
     }
 }
